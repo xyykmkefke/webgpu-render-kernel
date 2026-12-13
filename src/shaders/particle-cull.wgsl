@@ -13,7 +13,6 @@ struct Camera {
 @group(0) @binding(1) var<storage, read_write> visibleList: array<u32>;
 @group(0) @binding(2) var<storage, read_write> counters: array<atomic<u32>>;
 @group(0) @binding(3) var<uniform> camera: Camera;
-@group(0) @binding(4) var<storage, read_write> debugPlanes: array<vec4f, 6>;
 
 const PARTICLE_RADIUS: f32 = 0.06;
 
@@ -39,11 +38,6 @@ fn cull(@builtin(global_invocation_id) id: vec3u) {
   }
   if (clip.z > clip.w + PARTICLE_RADIUS) {
     visible = false;
-  }
-
-  if (index == 0u) {
-    let m = camera.viewProjection;
-    debugPlanes[0] = vec4f(m[0][0], m[1][1], m[2][2], m[3][3]);
   }
 
   if (visible) {

@@ -73,9 +73,11 @@ export class ParticleSimPass {
     inputIsA: boolean,
     dt: number,
     time: number,
+    spread: number,
   ): void {
     this.paramsData[0] = dt;
     this.paramsData[1] = time;
+    this.paramsData[2] = spread;
     this.device.queue.writeBuffer(this.paramsBuffer, 0, this.paramsData);
 
     const pass = encoder.beginComputePass({ label: "particle-sim" });

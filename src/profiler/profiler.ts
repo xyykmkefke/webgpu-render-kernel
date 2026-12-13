@@ -17,7 +17,6 @@ export class Profiler {
   private errorMessage: string | null = null;
   private particleVisible = 0;
   private particleTotal = 0;
-  private planeDebug: number[] = [];
 
   constructor(device: GPUDevice) {
     this.timer = new GpuTimer(device);
@@ -39,10 +38,6 @@ export class Profiler {
   setParticleCounts(visible: number, total: number): void {
     this.particleVisible = visible;
     this.particleTotal = total;
-  }
-
-  setPlaneDebug(values: number[]): void {
-    this.planeDebug = values;
   }
 
   reportError(error: unknown): void {
@@ -69,7 +64,6 @@ export class Profiler {
         passes: this.timer.passes,
         particleVisible: this.particleVisible,
         particleTotal: this.particleTotal,
-        planeDebug: this.planeDebug,
       };
       this.overlay.update(snapshot);
     }

@@ -8,8 +8,8 @@ struct Particle {
 struct SimParams {
   dt: f32,
   time: f32,
-  _pad0: f32,
-  _pad1: f32,
+  spread: f32,
+  _pad: f32,
 }
 
 @group(0) @binding(0) var<storage, read> particlesIn: array<Particle>;
@@ -45,7 +45,8 @@ fn update(@builtin(global_invocation_id) id: vec3u) {
     let seed = params.time + particle.seed;
     let angleA = hash(seed) * 6.2831853;
     let angleB = hash(seed + 17.0) * 3.1415926;
-    let radius = 0.4 + hash(seed + 31.0) * 0.8;
+    let maxRadius = max(params.spread - 0.4, 0.1);
+    let radius = 0.4 + hash(seed + 31.0) * maxRadius;
     let sinB = sin(angleB);
 
     particle.position = vec3f(

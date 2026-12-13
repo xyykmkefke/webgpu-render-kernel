@@ -3,9 +3,8 @@ import type { ParticleBuffers } from "../particles/particle-buffer";
 const WORKGROUP_SIZE = 64;
 
 /**
- * 视锥剔除 Pass：逐粒子测试 6 个平面，可见索引写入 visibleList，
- * 计数写入 counter（atomic）。平面在 GPU 侧由 viewProjection 提取，
- * 并通过 debugPlanes 回读用于诊断。
+ * 视锥剔除 Pass：逐粒子在裁剪空间测试，可见索引写入 visibleList，
+ * 计数写入 counter（atomic）。
  */
 export class ParticleCullPass {
   private readonly pipeline: GPUComputePipeline;
@@ -20,7 +19,6 @@ export class ParticleCullPass {
     visibleList: GPUBuffer,
     counter: GPUBuffer,
     camera: GPUBuffer,
-    debugPlanes: GPUBuffer,
   ) {
     this.workgroupCount = Math.ceil(particles.count / WORKGROUP_SIZE);
 
@@ -49,11 +47,6 @@ export class ParticleCullPass {
           visibility: GPUShaderStage.COMPUTE,
           buffer: { type: "uniform" },
         },
-        {
-          binding: 4,
-          visibility: GPUShaderStage.COMPUTE,
-          buffer: { type: "storage" },
-        },
       ],
     });
 
@@ -71,7 +64,6 @@ export class ParticleCullPass {
           { binding: 1, resource: { buffer: visibleList } },
           { binding: 2, resource: { buffer: counter } },
           { binding: 3, resource: { buffer: camera } },
-          { binding: 4, resource: { buffer: debugPlanes } },
         ],
       });
 
