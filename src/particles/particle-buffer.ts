@@ -1,5 +1,8 @@
 export const DEFAULT_PARTICLE_COUNT = 12000;
 export const MAX_PARTICLE_COUNT = 500000;
+export const DEFAULT_PARTICLE_SPREAD = 2.2;
+export const MIN_PARTICLE_SPREAD = 0.5;
+export const MAX_PARTICLE_SPREAD = 20;
 export const PARTICLE_PRESETS = [10000, 100000, 500000] as const;
 export const PARTICLE_STRIDE_FLOATS = 8;
 
@@ -25,6 +28,22 @@ export function resolveParticleCount(search: string): number {
   return Math.min(Math.floor(value), MAX_PARTICLE_COUNT);
 }
 
+/**
+ * 从 URL 查询参数解析粒子分布半径，默认 2.2。
+ * 例：?spread=5
+ */
+export function resolveParticleSpread(search: string): number {
+  const raw = new URLSearchParams(search).get("spread");
+  if (!raw) {
+    return DEFAULT_PARTICLE_SPREAD;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) {
+    return DEFAULT_PARTICLE_SPREAD;
+  }
+  return Math.min(Math.max(value, MIN_PARTICLE_SPREAD), MAX_PARTICLE_SPREAD);
+}
+
 /** 粒子越多，单个 billboard 越小，避免叠加过曝。 */
 export function particleScaleFor(count: number): number {
   if (count >= 300000) {
@@ -38,14 +57,17 @@ export function particleScaleFor(count: number): number {
 
 /**
  * 粒子初始数据：position(3) + life(1) + velocity(3) + seed(1)。
- * 位置分布在半径 2.2 的球体内，life 随机，便于错峰重生。
+ * 位置分布在半径 spread 的球体内，life 随机，便于错峰重生。
  */
-export function createParticleData(count = DEFAULT_PARTICLE_COUNT): Float32Array<ArrayBuffer> {
+export function createParticleData(
+  count = DEFAULT_PARTICLE_COUNT,
+  spread = DEFAULT_PARTICLE_SPREAD,
+): Float32Array<ArrayBuffer> {
   const data = new Float32Array(count * PARTICLE_STRIDE_FLOATS);
 
   for (let index = 0; index < count; index += 1) {
     const offset = index * PARTICLE_STRIDE_FLOATS;
-    const radius = Math.cbrt(Math.random()) * 2.2;
+    const radius = Math.cbrt(Math.random()) * spread;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     const sinPhi = Math.sin(phi);
@@ -66,8 +88,9 @@ export function createParticleData(count = DEFAULT_PARTICLE_COUNT): Float32Array
 export function createParticleBuffers(
   device: GPUDevice,
   count = DEFAULT_PARTICLE_COUNT,
+  spread = DEFAULT_PARTICLE_SPREAD,
 ): ParticleBuffers {
-  const data = createParticleData(count);
+  const data = createParticleData(count, spread);
   const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
 
   const a = device.createBuffer({ label: "particles-a", size: data.byteLength, usage });

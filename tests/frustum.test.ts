@@ -20,12 +20,13 @@ describe("extractFrustumPlanes", () => {
     extractFrustumPlanes(identity(), planes);
 
     expect(planes.length).toBe(24);
-    expect(dot(planes, 0, [0, 0, 0])).toBeGreaterThan(0);
-    expect(dot(planes, 4, [0, 0, 0])).toBeGreaterThan(0);
-    expect(dot(planes, 8, [0, 0, 0])).toBeGreaterThan(0);
-    expect(dot(planes, 12, [0, 0, 0])).toBeGreaterThan(0);
-    expect(dot(planes, 16, [0, 0, 0])).toBeGreaterThan(0);
-    expect(dot(planes, 20, [0, 0, 0])).toBeGreaterThan(0);
+    const inside: readonly [number, number, number] = [0, 0, 0.5];
+    expect(dot(planes, 0, inside)).toBeGreaterThan(0);
+    expect(dot(planes, 4, inside)).toBeGreaterThan(0);
+    expect(dot(planes, 8, inside)).toBeGreaterThan(0);
+    expect(dot(planes, 12, inside)).toBeGreaterThan(0);
+    expect(dot(planes, 16, inside)).toBeGreaterThan(0);
+    expect(dot(planes, 20, inside)).toBeGreaterThan(0);
   });
 
   it("立方体外的点会被某个平面判为外侧", () => {

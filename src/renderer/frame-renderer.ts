@@ -21,10 +21,10 @@ import { TonemapPass } from "../passes/tonemap-pass";
 import {
   createParticleBuffers,
   DEFAULT_PARTICLE_COUNT,
+  DEFAULT_PARTICLE_SPREAD,
   particleScaleFor,
 } from "../particles/particle-buffer";
 import type { ParticleBuffers } from "../particles/particle-buffer";
-import { extractFrustumPlanes, FRUSTUM_FLOATS } from "../particles/frustum";
 import { defaultShaderSources } from "../shaders";
 import type { ShaderSources } from "../shaders";
 import type { Profiler } from "../profiler/profiler";
@@ -34,10 +34,12 @@ const COLOR_FORMAT: GPUTextureFormat = "rgba16float";
 const MAX_DELTA_SECONDS = 0.05;
 const INDIRECT_BYTES = 16;
 const COUNTER_BYTES = 4;
+const CAMERA_BYTES = 64;
+const DEBUG_PLANE_BYTES = 96;
 
 /**
  * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
- * 粒子数由构造参数分档；所有中间纹理来自 TransientTexturePool。
+ * 剔除平面在 GPU 侧由 viewProjection 提取，并通过 debug buffer 回读诊断。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -63,13 +65,15 @@ export class FrameRenderer {
   private readonly counter: GPUBuffer;
   private readonly counterReadback: GPUBuffer;
   private readonly indirect: GPUBuffer;
-  private readonly frustumBuffer: GPUBuffer;
-  private readonly frustumData = new Float32Array(FRUSTUM_FLOATS);
+  private readonly cullCameraBuffer: GPUBuffer;
+  private readonly debugPlaneBuffer: GPUBuffer;
+  private readonly debugPlaneReadback: GPUBuffer;
 
   private latestIsA = true;
   private lastTime = 0;
   private simulationTime = 0;
   private pendingCounterRead = false;
+  private pendingDebugRead = false;
   private visibleCount = 0;
 
   private readonly colorDescriptor: Omit<TransientTextureDescriptor, "width" | "height">;
@@ -81,13 +85,14 @@ export class FrameRenderer {
     profiler: Profiler | null = null,
     shaderSources: ShaderSources = defaultShaderSources,
     particleCount: number = DEFAULT_PARTICLE_COUNT,
+    particleSpread: number = DEFAULT_PARTICLE_SPREAD,
   ) {
     this.gpu = gpu;
     this.camera = camera;
     this.profiler = profiler;
     this.pool = new TransientTexturePool(gpu.device);
 
-    this.particleBuffers = createParticleBuffers(gpu.device, particleCount);
+    this.particleBuffers = createParticleBuffers(gpu.device, particleCount, particleSpread);
     this.simPass = new ParticleSimPass(gpu.device, shaderSources.particleSim, this.particleBuffers);
 
     this.visibleList = gpu.device.createBuffer({
@@ -110,17 +115,30 @@ export class FrameRenderer {
       size: INDIRECT_BYTES,
       usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE,
     });
-    this.frustumBuffer = gpu.device.createBuffer({
-      label: "particle-frustum",
-      size: FRUSTUM_FLOATS * 4,
+    this.cullCameraBuffer = gpu.device.createBuffer({
+      label: "particle-cull-camera",
+      size: CAMERA_BYTES,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    this.debugPlaneBuffer = gpu.device.createBuffer({
+      label: "particle-debug-planes",
+      size: DEBUG_PLANE_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+    });
+    this.debugPlaneReadback = gpu.device.createBuffer({
+      label: "particle-debug-planes-readback",
+      size: DEBUG_PLANE_BYTES,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
 
     this.cullPass = new ParticleCullPass(
       gpu.device,
       shaderSources.particleCull,
       this.particleBuffers,
-      { visibleList: this.visibleList, counter: this.counter, frustum: this.frustumBuffer },
+      this.visibleList,
+      this.counter,
+      this.cullCameraBuffer,
+      this.debugPlaneBuffer,
     );
     this.finalizePass = new ParticleFinalizePass(
       gpu.device,
@@ -194,8 +212,7 @@ export class FrameRenderer {
     const canvasView = gpuContext.getCurrentTexture().createView();
     const encoder = device.createCommandEncoder({ label: "frame-encoder" });
 
-    extractFrustumPlanes(this.camera.viewProjection, this.frustumData);
-    device.queue.writeBuffer(this.frustumBuffer, 0, this.frustumData);
+    device.queue.writeBuffer(this.cullCameraBuffer, 0, this.camera.viewProjection);
 
     this.profiler?.beginPass(encoder, "particle-sim");
     this.simPass.execute(encoder, this.latestIsA, dt, this.simulationTime);
@@ -208,6 +225,15 @@ export class FrameRenderer {
     this.finalizePass.execute(encoder);
     if (!this.pendingCounterRead) {
       encoder.copyBufferToBuffer(this.counter, 0, this.counterReadback, 0, COUNTER_BYTES);
+    }
+    if (!this.pendingDebugRead) {
+      encoder.copyBufferToBuffer(
+        this.debugPlaneBuffer,
+        0,
+        this.debugPlaneReadback,
+        0,
+        DEBUG_PLANE_BYTES,
+      );
     }
     this.profiler?.endPass(encoder, "particle-cull");
 
@@ -275,6 +301,7 @@ export class FrameRenderer {
     device.queue.submit([encoder.finish()]);
 
     this.readVisibleCount();
+    this.readDebugPlanes();
     this.profiler?.setParticleCounts(this.visibleCount, this.particleBuffers.count);
 
     for (const texture of [albedo, normalDepth, litColor, bloomA, bloomB, bloomC, depth]) {
@@ -306,6 +333,26 @@ export class FrameRenderer {
       });
   }
 
+  private readDebugPlanes(): void {
+    if (this.pendingDebugRead) {
+      return;
+    }
+    this.pendingDebugRead = true;
+    void this.debugPlaneReadback
+      .mapAsync(GPUMapMode.READ)
+      .then(() => {
+        const data = new Float32Array(this.debugPlaneReadback.getMappedRange().slice(0));
+        this.debugPlaneReadback.unmap();
+        this.profiler?.setPlaneDebug([data[0], data[1], data[2], data[3]]);
+      })
+      .catch(() => {
+        // 忽略回读失败。
+      })
+      .finally(() => {
+        this.pendingDebugRead = false;
+      });
+  }
+
   destroy(): void {
     this.pool.destroyAll();
     this.gbufferPass.destroy();
@@ -317,6 +364,8 @@ export class FrameRenderer {
     this.counter.destroy();
     this.counterReadback.destroy();
     this.indirect.destroy();
-    this.frustumBuffer.destroy();
+    this.cullCameraBuffer.destroy();
+    this.debugPlaneBuffer.destroy();
+    this.debugPlaneReadback.destroy();
   }
 }

@@ -1,7 +1,7 @@
 import { initWebGPU } from "./core/device";
 import type { WebGPUContext } from "./core/device";
 import { createBoxGeometry } from "./geometry/box";
-import { resolveParticleCount } from "./particles/particle-buffer";
+import { resolveParticleCount, resolveParticleSpread } from "./particles/particle-buffer";
 import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
 import type { GpuMesh } from "./renderer/mesh";
@@ -16,6 +16,7 @@ interface KernelRuntime {
   profiler: Profiler;
   renderer: FrameRenderer;
   particleCount: number;
+  particleSpread: number;
 }
 
 declare global {
@@ -39,6 +40,7 @@ function showFallback(error: unknown): void {
 
 function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const particleCount = resolveParticleCount(window.location.search);
+  const particleSpread = resolveParticleSpread(window.location.search);
   const camera = new OrbitCamera({
     distance: 4,
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
@@ -53,6 +55,7 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     profiler,
     undefined,
     particleCount,
+    particleSpread,
   );
 
   window.__kernelRuntime = {
@@ -63,6 +66,7 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     profiler,
     renderer,
     particleCount,
+    particleSpread,
   };
 
   /** WGSL 改动沿依赖链冒泡到这里，重建 renderer 完成模块级热重载。 */
@@ -81,6 +85,7 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
         runtime.profiler,
         undefined,
         runtime.particleCount,
+        runtime.particleSpread,
       );
       previous.destroy();
     });

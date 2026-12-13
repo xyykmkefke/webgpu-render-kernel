@@ -37,7 +37,7 @@ export class OrbitCamera {
   readonly up: Float32Array;
   readonly view: Float32Array;
   readonly projection: Float32Array;
-  readonly viewProjection: Float32Array;
+  readonly viewProjection: Float32Array<ArrayBuffer>;
 
   constructor(options: OrbitCameraOptions = {}) {
     this.fovYRadians = options.fovYRadians ?? Math.PI / 4;

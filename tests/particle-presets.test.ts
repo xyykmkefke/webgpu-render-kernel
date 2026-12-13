@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_PARTICLE_COUNT,
+  DEFAULT_PARTICLE_SPREAD,
   particleScaleFor,
   resolveParticleCount,
+  resolveParticleSpread,
 } from "../src/particles/particle-buffer";
 
 describe("resolveParticleCount", () => {
@@ -28,5 +30,17 @@ describe("particleScaleFor", () => {
     expect(particleScaleFor(10000)).toBe(1);
     expect(particleScaleFor(100000)).toBeCloseTo(0.55);
     expect(particleScaleFor(500000)).toBeCloseTo(0.35);
+  });
+});
+describe("resolveParticleSpread", () => {
+  it("无参数时返回默认半径", () => {
+    expect(resolveParticleSpread("")).toBe(DEFAULT_PARTICLE_SPREAD);
+  });
+
+  it("解析合法半径并夹紧", () => {
+    expect(resolveParticleSpread("?spread=5")).toBe(5);
+    expect(resolveParticleSpread("?spread=0.1")).toBe(0.5);
+    expect(resolveParticleSpread("?spread=99")).toBe(20);
+    expect(resolveParticleSpread("?spread=abc")).toBe(DEFAULT_PARTICLE_SPREAD);
   });
 });

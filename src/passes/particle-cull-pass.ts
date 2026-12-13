@@ -2,15 +2,10 @@ import type { ParticleBuffers } from "../particles/particle-buffer";
 
 const WORKGROUP_SIZE = 64;
 
-export interface ParticleCullBuffers {
-  visibleList: GPUBuffer;
-  counter: GPUBuffer;
-  frustum: GPUBuffer;
-}
-
 /**
  * 视锥剔除 Pass：逐粒子测试 6 个平面，可见索引写入 visibleList，
- * 计数写入 counter（atomic）。
+ * 计数写入 counter（atomic）。平面在 GPU 侧由 viewProjection 提取，
+ * 并通过 debugPlanes 回读用于诊断。
  */
 export class ParticleCullPass {
   private readonly pipeline: GPUComputePipeline;
@@ -22,7 +17,10 @@ export class ParticleCullPass {
     device: GPUDevice,
     shaderSource: string,
     particles: ParticleBuffers,
-    buffers: ParticleCullBuffers,
+    visibleList: GPUBuffer,
+    counter: GPUBuffer,
+    camera: GPUBuffer,
+    debugPlanes: GPUBuffer,
   ) {
     this.workgroupCount = Math.ceil(particles.count / WORKGROUP_SIZE);
 
@@ -51,6 +49,11 @@ export class ParticleCullPass {
           visibility: GPUShaderStage.COMPUTE,
           buffer: { type: "uniform" },
         },
+        {
+          binding: 4,
+          visibility: GPUShaderStage.COMPUTE,
+          buffer: { type: "storage" },
+        },
       ],
     });
 
@@ -65,9 +68,10 @@ export class ParticleCullPass {
         layout: bindGroupLayout,
         entries: [
           { binding: 0, resource: { buffer: particleBuffer } },
-          { binding: 1, resource: { buffer: buffers.visibleList } },
-          { binding: 2, resource: { buffer: buffers.counter } },
-          { binding: 3, resource: { buffer: buffers.frustum } },
+          { binding: 1, resource: { buffer: visibleList } },
+          { binding: 2, resource: { buffer: counter } },
+          { binding: 3, resource: { buffer: camera } },
+          { binding: 4, resource: { buffer: debugPlanes } },
         ],
       });
 

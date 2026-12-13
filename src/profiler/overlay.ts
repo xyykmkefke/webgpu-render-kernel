@@ -8,6 +8,7 @@ export interface ProfilerSnapshot {
   passes: GpuPassTiming[];
   particleVisible: number;
   particleTotal: number;
+  planeDebug: number[];
 }
 
 const MONOSPACE = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -47,6 +48,10 @@ export class ProfilerOverlay {
 
     if (snapshot.particleTotal > 0) {
       lines.push(`CULL ${snapshot.particleVisible} / ${snapshot.particleTotal}`);
+    }
+
+    if (snapshot.planeDebug.length === 4) {
+      lines.push(`PLANE ${snapshot.planeDebug.map((value) => value.toFixed(2)).join(", ")}`);
     }
 
     if (snapshot.gpuSupported) {

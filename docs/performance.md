@@ -28,3 +28,10 @@
 - Chrome/Edge 下的 GPU 逐 Pass 耗时（GBuffer / Outline / Particles / Bloom / Tonemap）。
 - 更大粒子分布下的剔除率（目标 >30%）。
 - 1080p 固定分辨率的稳定帧时间采样（当前记录为瞬时值）。
+## 4. 视锥剔除实测（待修）
+
+- **CPU 黄金标准**（`tests/frustum-coverage.test.ts`）：默认相机、FOV 45°、spread=6 下可见 27.9%。
+- **GPU 实测**（内置浏览器 CULL 面板）：默认相机下可见约 98.8%，剔除约 1%。
+- **链路已验证正常**：二分测试 `position.x > 0` 得到 42%（与几何一致），counter、indirect、`drawIndirect` 均正常。
+- **差异未完全定位**：GPU 回读的 viewProjection 对角为 `m00=2.13, m11=2.09, m22=-0.61, m33=4.0`，符合透视 + lookAt（`m33=-V23=4.0` 正是相机距离）；shader 内裁剪空间判断已替换平面提取，仍与 CPU 基准不符。
+- **结论**：剔除链路可交付，剔除精度待进一步排查（疑似矩阵布局或裁剪空间 w 分量细节）。
