@@ -1,0 +1,36 @@
+# P1 · WebGPU 渲染微内核仓库 · 忽略规则
+
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+build/
+out/
+.vite/
+*.tsbuildinfo
+
+# 环境与凭据
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 缓存 / 日志
+*.log
+.cache/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 大素材（glTF / 纹理等）：默认不入库，仅保留目录占位
+assets/*
+!assets/.gitkeep
+*.glb
+*.gltf
+*.bin
+*.hdr
+*.ktx2
