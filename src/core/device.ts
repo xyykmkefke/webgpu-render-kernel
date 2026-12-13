@@ -15,7 +15,12 @@ export async function initWebGPU(canvas: HTMLCanvasElement): Promise<WebGPUConte
     throw new Error("未获取到 GPUAdapter，可能缺少可用 GPU");
   }
 
-  const device = await adapter.requestDevice();
+  const requiredFeatures: GPUFeatureName[] = [];
+  if (adapter.features.has("timestamp-query")) {
+    requiredFeatures.push("timestamp-query");
+  }
+
+  const device = await adapter.requestDevice({ requiredFeatures });
 
   const gpuContext = canvas.getContext("webgpu");
   if (!gpuContext) {

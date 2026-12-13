@@ -1,6 +1,7 @@
 import { initWebGPU } from "./core/device";
 import type { WebGPUContext } from "./core/device";
 import { createBoxGeometry } from "./geometry/box";
+import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
 import { uploadGeometry } from "./renderer/mesh";
 import { OrbitCamera } from "./scene/orbit-camera";
@@ -25,7 +26,8 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   });
   const geometry = createBoxGeometry(1.4);
   const mesh = uploadGeometry(gpu.device, geometry);
-  const renderer = new FrameRenderer(gpu, camera, mesh);
+  const profiler = new Profiler(gpu.device);
+  const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
 
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
@@ -80,10 +82,16 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     { passive: false },
   );
 
-  const frame = (): void => {
-    camera.update();
-    renderer.render();
-    requestAnimationFrame(frame);
+  const frame = (now: number): void => {
+    try {
+      camera.update();
+      renderer.render();
+    } catch (error) {
+      profiler.reportError(error);
+    } finally {
+      profiler.tick(now);
+      requestAnimationFrame(frame);
+    }
   };
 
   requestAnimationFrame(frame);
