@@ -19,17 +19,27 @@
 - `/?particles=500000&spread=6`
 - `/?resolution=1920x1080&particles=100000&spread=6`
 
+### spread 剔除率扫描（CPU 黄金标准，20k 粒子）
+
+| spread | 可见率 | 剔除率 |
+|---|---|---|
+| 2.2 | 89.5% | 10.5% |
+| 6 | 43.3% | 56.7% |
+| 10 | 28.9% | 71.1% |
+| 15 | 21.3% | 78.7% |
+
 ## 2. 结论
 
 1. **CPU 预算充足**：50 万粒子时 CPU 帧时间 9.88 ms，仍低于 60fps 的 16.6 ms 预算。
 2. **剔除率约 64%**：三档可见率均为 36% 左右，并随相机缩放正常变化。
-3. **深度遮挡生效**：粒子复用 G-Buffer 深度，被立方体遮挡时正确丢弃。
-4. **GPU 时间受环境限制**：Chrome / Edge 默认不暴露 `timestamp-query`，`GPU` 行显示 `n/a`；需开发者 flag 才能实测逐 Pass 耗时。
-5. **分档可用**：`PARTICLE_SCALE` override constant 随档位缩小 billboard，50 万档未明显过曝。
+3. **spread 越大剔除率越高**：默认 2.2 时收益很小（10.5%），spread=10 时达 71.1%；P3 场景建议按需设置。
+4. **深度遮挡生效**：粒子 Pass 使用硬件逐像素深度测试（fragment 深度插值），误差主要来自 billboard 平面近似，而非中心采样。
+5. **GPU 时间受环境限制**：Chrome / Edge 默认不暴露 `timestamp-query`，`GPU` 行显示 `n/a`。
+6. **分档可用**：`PARTICLE_SCALE` override constant 随档位缩小 billboard，50 万档未明显过曝。
 
 ## 3. 待补
 
-- 启用 `timestamp-query` 的 Chrome / Edge（开发者 flag）下的逐 Pass GPU 耗时。
+- 启用 `timestamp-query` 的 Chrome / Edge（`--enable-webgpu-developer-features`）下的逐 Pass GPU 耗时。
 - 更高精度采样（p95 帧时间、分钟级 soak）。
 
 ## 4. 视锥剔除实测
