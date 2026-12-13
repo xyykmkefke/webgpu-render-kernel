@@ -1,5 +1,9 @@
 import { initWebGPU } from "./core/device";
 import type { WebGPUContext } from "./core/device";
+import { createBoxGeometry } from "./geometry/box";
+import { FrameRenderer } from "./renderer/frame-renderer";
+import { uploadGeometry } from "./renderer/mesh";
+import { OrbitCamera } from "./scene/orbit-camera";
 
 function showFallback(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
@@ -14,11 +18,14 @@ function showFallback(error: unknown): void {
   document.body.appendChild(el);
 }
 
-function startRenderLoop(
-  canvas: HTMLCanvasElement,
-  gpu: WebGPUContext,
-): void {
-  const { device, gpuContext } = gpu;
+function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
+  const camera = new OrbitCamera({
+    distance: 4,
+    aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
+  });
+  const geometry = createBoxGeometry(1.4);
+  const mesh = uploadGeometry(gpu.device, geometry);
+  const renderer = new FrameRenderer(gpu, camera, mesh);
 
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
@@ -28,33 +35,54 @@ function startRenderLoop(
       canvas.width = width;
       canvas.height = height;
     }
+    camera.setAspect(width / height);
   };
   resize();
   window.addEventListener("resize", resize);
 
-  const start = performance.now();
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  canvas.addEventListener("pointerdown", (event: PointerEvent) => {
+    dragging = true;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    canvas.setPointerCapture(event.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", (event: PointerEvent) => {
+    if (!dragging) {
+      return;
+    }
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    camera.orbit(dx * 0.006, dy * 0.006);
+  });
+
+  const endDrag = (event: PointerEvent): void => {
+    dragging = false;
+    if (canvas.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  canvas.addEventListener(
+    "wheel",
+    (event: WheelEvent) => {
+      event.preventDefault();
+      camera.zoom(event.deltaY * 0.001);
+    },
+    { passive: false },
+  );
 
   const frame = (): void => {
-    resize();
-    const t = (performance.now() - start) / 1000;
-    const r = 0.5 + 0.5 * Math.sin(t * 1.0);
-    const g = 0.5 + 0.5 * Math.sin(t * 1.3 + 2.1);
-    const b = 0.5 + 0.5 * Math.sin(t * 1.7 + 4.2);
-
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginRenderPass({
-      colorAttachments: [
-        {
-          view: gpuContext.getCurrentTexture().createView(),
-          clearValue: { r, g, b, a: 1 },
-          loadOp: "clear",
-          storeOp: "store",
-        },
-      ],
-    });
-    pass.end();
-    device.queue.submit([encoder.finish()]);
-
+    camera.update();
+    renderer.render();
     requestAnimationFrame(frame);
   };
 
