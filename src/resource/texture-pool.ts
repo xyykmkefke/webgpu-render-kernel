@@ -121,4 +121,18 @@ export class TransientTexturePool {
     bucket.push(texture);
     this.free.set(key, bucket);
   }
+
+  /** 销毁池内全部纹理，用于热重载或页面卸载。 */
+  destroyAll(): void {
+    for (const bucket of this.free.values()) {
+      for (const texture of bucket) {
+        texture.destroy();
+      }
+    }
+    this.free.clear();
+    for (const texture of this.refCount.keys()) {
+      texture.destroy();
+    }
+    this.refCount.clear();
+  }
 }

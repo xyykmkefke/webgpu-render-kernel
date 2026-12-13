@@ -1,8 +1,11 @@
+import type { GpuPassTiming } from "./gpu-timer";
+
 export interface ProfilerSnapshot {
   fps: number;
   cpuMs: number;
   gpuMs: number;
   gpuSupported: boolean;
+  passes: GpuPassTiming[];
 }
 
 const MONOSPACE = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -19,7 +22,7 @@ export class ProfilerOverlay {
     this.element.style.cssText =
       "position:fixed;top:12px;left:12px;z-index:2147483647;padding:8px 10px;" +
       "border-radius:8px;background:rgba(0,0,0,.62);" +
-      `border:1px solid ${NORMAL_BORDER};min-width:150px;color:${NORMAL_COLOR};` +
+      `border:1px solid ${NORMAL_BORDER};min-width:190px;color:${NORMAL_COLOR};` +
       `font:12px/1.5 ${MONOSPACE};white-space:pre;pointer-events:none;` +
       "letter-spacing:.02em;";
     this.element.textContent = "Profiler 启动中…";
@@ -33,11 +36,20 @@ export class ProfilerOverlay {
     const gpu = snapshot.gpuSupported
       ? `${snapshot.gpuMs.toFixed(2)} ms`
       : "n/a (无 timestamp-query)";
-    this.element.textContent = [
+
+    const lines = [
       `FPS  ${snapshot.fps.toFixed(1)}`,
       `CPU  ${snapshot.cpuMs.toFixed(2)} ms`,
       `GPU  ${gpu}`,
-    ].join("\n");
+    ];
+
+    if (snapshot.gpuSupported) {
+      for (const pass of snapshot.passes) {
+        lines.push(`  ${pass.name.padEnd(15, " ")}${pass.ms.toFixed(2)}`);
+      }
+    }
+
+    this.element.textContent = lines.join("\n");
   }
 
   showError(message: string): void {

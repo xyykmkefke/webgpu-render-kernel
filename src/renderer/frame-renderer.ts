@@ -1,5 +1,6 @@
 import type { WebGPUContext } from "../core/device";
 import { RenderGraph } from "../graph/render-graph";
+import type { RenderPassNode } from "../graph/render-graph";
 import { TransientTexturePool } from "../resource/texture-pool";
 import type { TransientTextureDescriptor } from "../resource/texture-pool";
 import type { OrbitCamera } from "../scene/orbit-camera";
@@ -11,6 +12,8 @@ import {
   BloomUpsamplePass,
 } from "../passes/bloom-pass";
 import { TonemapPass } from "../passes/tonemap-pass";
+import { defaultShaderSources } from "../shaders";
+import type { ShaderSources } from "../shaders";
 import type { Profiler } from "../profiler/profiler";
 import type { GpuMesh } from "./mesh";
 
@@ -18,13 +21,15 @@ const COLOR_FORMAT: GPUTextureFormat = "rgba16float";
 
 /**
  * 帧渲染器：G-Buffer → 描边 → Bloom（bright / down / up）→ Tonemap。
- * 所有中间纹理来自 TransientTexturePool，RenderGraph 按读写依赖排序。
+ * 所有中间纹理来自 TransientTexturePool，RenderGraph 按读写依赖排序；
+ * 每个 Pass 前后打时间戳，供 Profiler 汇总。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
   private readonly camera: OrbitCamera;
   private readonly profiler: Profiler | null;
   private readonly graph = new RenderGraph();
+  private readonly orderedPasses: RenderPassNode[];
   private readonly pool: TransientTexturePool;
 
   private readonly gbufferPass: GBufferPass;
@@ -41,18 +46,19 @@ export class FrameRenderer {
     camera: OrbitCamera,
     mesh: GpuMesh,
     profiler: Profiler | null = null,
+    shaderSources: ShaderSources = defaultShaderSources,
   ) {
     this.gpu = gpu;
     this.camera = camera;
     this.profiler = profiler;
     this.pool = new TransientTexturePool(gpu.device);
 
-    this.gbufferPass = new GBufferPass(gpu.device, mesh);
-    this.outlinePass = new OutlinePass(gpu.device, COLOR_FORMAT);
-    this.brightPass = new BloomBrightPass(gpu.device);
-    this.downsamplePass = new BloomDownsamplePass(gpu.device);
-    this.upsamplePass = new BloomUpsamplePass(gpu.device);
-    this.tonemapPass = new TonemapPass(gpu.device, gpu.format);
+    this.gbufferPass = new GBufferPass(gpu.device, mesh, shaderSources.gbuffer);
+    this.outlinePass = new OutlinePass(gpu.device, COLOR_FORMAT, shaderSources.outline);
+    this.brightPass = new BloomBrightPass(gpu.device, shaderSources.bloom);
+    this.downsamplePass = new BloomDownsamplePass(gpu.device, shaderSources.bloom);
+    this.upsamplePass = new BloomUpsamplePass(gpu.device, shaderSources.bloom);
+    this.tonemapPass = new TonemapPass(gpu.device, gpu.format, shaderSources.tonemap);
 
     this.graph
       .add(this.gbufferPass)
@@ -61,6 +67,7 @@ export class FrameRenderer {
       .add(this.downsamplePass)
       .add(this.upsamplePass)
       .add(this.tonemapPass);
+    this.orderedPasses = this.graph.compile();
 
     this.colorDescriptor = {
       format: COLOR_FORMAT,
@@ -93,7 +100,6 @@ export class FrameRenderer {
 
     const canvasView = gpuContext.getCurrentTexture().createView();
     const encoder = device.createCommandEncoder({ label: "frame-encoder" });
-    this.profiler?.begin(encoder);
 
     this.gbufferPass.prepare({
       encoder,
@@ -136,8 +142,13 @@ export class FrameRenderer {
       canvasView,
     });
 
-    this.graph.execute();
-    this.profiler?.end(encoder);
+    for (const pass of this.orderedPasses) {
+      this.profiler?.beginPass(encoder, pass.name);
+      pass.execute();
+      this.profiler?.endPass(encoder, pass.name);
+    }
+    this.profiler?.finish(encoder);
+
     device.queue.submit([encoder.finish()]);
 
     for (const texture of [albedo, normalDepth, litColor, bloomA, bloomB, bloomC, depth]) {
@@ -147,5 +158,10 @@ export class FrameRenderer {
     if (leaked > 0) {
       console.warn(`[FrameRenderer] 纹理泄漏 ${leaked} 个`);
     }
+  }
+
+  destroy(): void {
+    this.pool.destroyAll();
+    this.gbufferPass.destroy();
   }
 }

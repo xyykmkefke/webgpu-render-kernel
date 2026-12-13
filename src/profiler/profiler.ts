@@ -6,8 +6,8 @@ import type { ProfilerSnapshot } from "./overlay";
 const PAINT_INTERVAL_MS = 250;
 
 /**
- * 性能面板聚合：CPU 帧时间每帧采样，GPU Pass 时间异步回读，面板按固定间隔刷新。
- * 渲染循环抛错时通过 reportError() 立即把错误显示在面板上，避免静默停在「启动中」。
+ * 性能面板聚合：CPU 帧时间每帧采样，GPU 逐 Pass 时间异步回读，面板按固定间隔刷新。
+ * 渲染循环抛错时通过 reportError() 立即把错误显示在面板上。
  */
 export class Profiler {
   private readonly stats = new FrameStats();
@@ -21,12 +21,16 @@ export class Profiler {
     this.overlay = new ProfilerOverlay();
   }
 
-  begin(encoder: GPUCommandEncoder): void {
-    this.timer.begin(encoder);
+  beginPass(encoder: GPUCommandEncoder, name: string): void {
+    this.timer.beginPass(encoder, name);
   }
 
-  end(encoder: GPUCommandEncoder): void {
-    this.timer.end(encoder);
+  endPass(encoder: GPUCommandEncoder, name: string): void {
+    this.timer.endPass(encoder, name);
+  }
+
+  finish(encoder: GPUCommandEncoder): void {
+    this.timer.finish(encoder);
   }
 
   reportError(error: unknown): void {
@@ -50,6 +54,7 @@ export class Profiler {
         cpuMs: this.stats.cpuMs,
         gpuMs: this.timer.ms,
         gpuSupported: this.timer.supported,
+        passes: this.timer.passes,
       };
       this.overlay.update(snapshot);
     }

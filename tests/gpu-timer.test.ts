@@ -11,14 +11,17 @@ describe("GpuTimer（无 timestamp-query 降级）", () => {
 
     expect(timer.supported).toBe(false);
     expect(timer.ms).toBe(0);
+    expect(timer.passes).toEqual([]);
   });
 
-  it("begin / end / poll 均为空操作且不抛错", async () => {
+  it("逐 Pass 接口均为空操作且不抛错", async () => {
     const timer = new GpuTimer(device);
     const encoder = {} as GPUCommandEncoder;
 
-    expect(() => timer.begin(encoder)).not.toThrow();
-    expect(() => timer.end(encoder)).not.toThrow();
+    expect(() => timer.beginPass(encoder, "gbuffer")).not.toThrow();
+    expect(() => timer.endPass(encoder, "gbuffer")).not.toThrow();
+    expect(() => timer.finish(encoder)).not.toThrow();
     await expect(timer.poll()).resolves.toBeUndefined();
+    expect(timer.passes).toEqual([]);
   });
 });

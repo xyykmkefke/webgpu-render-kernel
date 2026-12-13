@@ -1,6 +1,5 @@
 import type { RenderPassNode } from "../graph/render-graph";
 import { createFullscreenPipeline, drawFullscreen, textureEntry } from "./fullscreen";
-import shaderSource from "../shaders/tonemap.wgsl?raw";
 
 export interface TonemapResources {
   encoder: GPUCommandEncoder;
@@ -25,7 +24,7 @@ export class TonemapPass implements RenderPassNode {
   private lastBloom: GPUTexture | null = null;
   private resources: TonemapResources | null = null;
 
-  constructor(device: GPUDevice, format: GPUTextureFormat) {
+  constructor(device: GPUDevice, format: GPUTextureFormat, shaderSource: string) {
     this.device = device;
 
     const created = createFullscreenPipeline(device, {

@@ -1,6 +1,5 @@
 import type { RenderPassNode } from "../graph/render-graph";
 import type { GpuMesh } from "../renderer/mesh";
-import shaderSource from "../shaders/gbuffer.wgsl?raw";
 
 export interface GBufferResources {
   encoder: GPUCommandEncoder;
@@ -29,7 +28,7 @@ export class GBufferPass implements RenderPassNode {
   private readonly cameraData = new Float32Array(CAMERA_FLOATS);
   private resources: GBufferResources | null = null;
 
-  constructor(device: GPUDevice, mesh: GpuMesh) {
+  constructor(device: GPUDevice, mesh: GpuMesh, shaderSource: string) {
     this.device = device;
     this.mesh = mesh;
 
@@ -135,5 +134,9 @@ export class GBufferPass implements RenderPassNode {
     pass.setIndexBuffer(this.mesh.indexBuffer, "uint16");
     pass.drawIndexed(this.mesh.indexCount);
     pass.end();
+  }
+
+  destroy(): void {
+    this.cameraBuffer.destroy();
   }
 }

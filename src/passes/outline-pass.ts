@@ -1,6 +1,5 @@
 import type { RenderPassNode } from "../graph/render-graph";
 import { createFullscreenPipeline, drawFullscreen, textureEntry } from "./fullscreen";
-import shaderSource from "../shaders/outline.wgsl?raw";
 
 export interface OutlineResources {
   encoder: GPUCommandEncoder;
@@ -25,7 +24,7 @@ export class OutlinePass implements RenderPassNode {
   private lastNormal: GPUTexture | null = null;
   private resources: OutlineResources | null = null;
 
-  constructor(device: GPUDevice, format: GPUTextureFormat) {
+  constructor(device: GPUDevice, format: GPUTextureFormat, shaderSource: string) {
     this.device = device;
 
     const created = createFullscreenPipeline(device, {

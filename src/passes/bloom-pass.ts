@@ -1,6 +1,5 @@
 import type { RenderPassNode } from "../graph/render-graph";
 import { createFullscreenPipeline, drawFullscreen, textureEntry } from "./fullscreen";
-import shaderSource from "../shaders/bloom.wgsl?raw";
 
 const BLOOM_FORMAT: GPUTextureFormat = "rgba16float";
 
@@ -8,6 +7,7 @@ function createBloomPipeline(
   device: GPUDevice,
   label: string,
   entryPoint: string,
+  shaderSource: string,
 ): { pipeline: GPURenderPipeline; layout: GPUBindGroupLayout } {
   return createFullscreenPipeline(device, {
     label,
@@ -59,9 +59,9 @@ export class BloomBrightPass implements RenderPassNode {
   private lastSource: GPUTexture | null = null;
   private resources: BloomSourceResources | null = null;
 
-  constructor(device: GPUDevice) {
+  constructor(device: GPUDevice, shaderSource: string) {
     this.device = device;
-    const created = createBloomPipeline(device, "bloom-bright", "bright");
+    const created = createBloomPipeline(device, "bloom-bright", "bright", shaderSource);
     this.pipeline = created.pipeline;
     this.layout = created.layout;
   }
@@ -101,9 +101,9 @@ export class BloomDownsamplePass implements RenderPassNode {
   private lastSource: GPUTexture | null = null;
   private resources: BloomSourceResources | null = null;
 
-  constructor(device: GPUDevice) {
+  constructor(device: GPUDevice, shaderSource: string) {
     this.device = device;
-    const created = createBloomPipeline(device, "bloom-downsample", "downsample");
+    const created = createBloomPipeline(device, "bloom-downsample", "downsample", shaderSource);
     this.pipeline = created.pipeline;
     this.layout = created.layout;
   }
@@ -144,9 +144,9 @@ export class BloomUpsamplePass implements RenderPassNode {
   private lastHigh: GPUTexture | null = null;
   private resources: BloomUpsampleResources | null = null;
 
-  constructor(device: GPUDevice) {
+  constructor(device: GPUDevice, shaderSource: string) {
     this.device = device;
-    const created = createBloomPipeline(device, "bloom-upsample", "upsample");
+    const created = createBloomPipeline(device, "bloom-upsample", "upsample", shaderSource);
     this.pipeline = created.pipeline;
     this.layout = created.layout;
   }

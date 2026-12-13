@@ -3,8 +3,24 @@ import type { WebGPUContext } from "./core/device";
 import { createBoxGeometry } from "./geometry/box";
 import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
+import type { GpuMesh } from "./renderer/mesh";
 import { uploadGeometry } from "./renderer/mesh";
 import { OrbitCamera } from "./scene/orbit-camera";
+
+interface KernelRuntime {
+  canvas: HTMLCanvasElement;
+  gpu: WebGPUContext;
+  camera: OrbitCamera;
+  mesh: GpuMesh;
+  profiler: Profiler;
+  renderer: FrameRenderer;
+}
+
+declare global {
+  interface Window {
+    __kernelRuntime?: KernelRuntime;
+  }
+}
 
 function showFallback(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error);
@@ -28,6 +44,8 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const mesh = uploadGeometry(gpu.device, geometry);
   const profiler = new Profiler(gpu.device);
   const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
+
+  window.__kernelRuntime = { canvas, gpu, camera, mesh, profiler, renderer };
 
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
@@ -83,9 +101,13 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   );
 
   const frame = (now: number): void => {
+    const runtime = window.__kernelRuntime;
+    if (!runtime) {
+      return;
+    }
     try {
-      camera.update();
-      renderer.render();
+      runtime.camera.update();
+      runtime.renderer.render();
     } catch (error) {
       profiler.reportError(error);
     } finally {
@@ -97,7 +119,33 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   requestAnimationFrame(frame);
 }
 
+/**
+ * WGSL 改动沿 `?raw → shaders/index → passes → frame-renderer` 冒泡到 main。
+ * 这里用全局 runtime 替换 renderer，避免 main 模块重新执行时重复初始化。
+ */
+if (import.meta.hot) {
+  import.meta.hot.accept("./renderer/frame-renderer", (module) => {
+    const runtime = window.__kernelRuntime;
+    if (!runtime || !module) {
+      return;
+    }
+    const NextFrameRenderer = module.FrameRenderer as typeof FrameRenderer;
+    const previous = runtime.renderer;
+    runtime.renderer = new NextFrameRenderer(
+      runtime.gpu,
+      runtime.camera,
+      runtime.mesh,
+      runtime.profiler,
+    );
+    previous.destroy();
+  });
+}
+
 async function main(): Promise<void> {
+  if (window.__kernelRuntime) {
+    return;
+  }
+
   const canvas = document.querySelector<HTMLCanvasElement>("#app");
   if (!canvas) {
     showFallback(new Error("未找到 #app canvas 元素"));

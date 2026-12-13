@@ -22,6 +22,6 @@ fn fs(input: FullscreenOutput) -> @location(0) vec4f {
   }
 
   let outline = smoothstep(0.15, 0.4, edge);
-  let color = mix(base, vec3f(0.02, 0.03, 0.05), outline * 0.85);
+  let color = mix(base, vec3f(0.02, 0.03, 0.05), outline * 0.9);
   return vec4f(color, 1.0);
 }
