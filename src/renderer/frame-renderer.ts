@@ -6,23 +6,33 @@ import type { TransientTextureDescriptor } from "../resource/texture-pool";
 import type { OrbitCamera } from "../scene/orbit-camera";
 import { GBufferPass } from "../passes/gbuffer-pass";
 import { OutlinePass } from "../passes/outline-pass";
+import { ParticleSimPass } from "../passes/particle-sim-pass";
+import {
+  ParticleCullPass,
+  ParticleFinalizePass,
+} from "../passes/particle-cull-pass";
+import { ParticleRenderPass } from "../passes/particle-render-pass";
 import {
   BloomBrightPass,
   BloomDownsamplePass,
   BloomUpsamplePass,
 } from "../passes/bloom-pass";
 import { TonemapPass } from "../passes/tonemap-pass";
+import { createParticleBuffers } from "../particles/particle-buffer";
+import type { ParticleBuffers } from "../particles/particle-buffer";
+import { extractFrustumPlanes, FRUSTUM_FLOATS } from "../particles/frustum";
 import { defaultShaderSources } from "../shaders";
 import type { ShaderSources } from "../shaders";
 import type { Profiler } from "../profiler/profiler";
 import type { GpuMesh } from "./mesh";
 
 const COLOR_FORMAT: GPUTextureFormat = "rgba16float";
+const MAX_DELTA_SECONDS = 0.05;
+const INDIRECT_BYTES = 16;
 
 /**
- * 帧渲染器：G-Buffer → 描边 → Bloom（bright / down / up）→ Tonemap。
- * 所有中间纹理来自 TransientTexturePool，RenderGraph 按读写依赖排序；
- * 每个 Pass 前后打时间戳，供 Profiler 汇总。
+ * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
+ * 所有中间纹理来自 TransientTexturePool，粒子实例数由单张 indirect buffer 决定。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -34,10 +44,25 @@ export class FrameRenderer {
 
   private readonly gbufferPass: GBufferPass;
   private readonly outlinePass: OutlinePass;
+  private readonly particlePass: ParticleRenderPass;
   private readonly brightPass: BloomBrightPass;
   private readonly downsamplePass: BloomDownsamplePass;
   private readonly upsamplePass: BloomUpsamplePass;
   private readonly tonemapPass: TonemapPass;
+
+  private readonly particleBuffers: ParticleBuffers;
+  private readonly simPass: ParticleSimPass;
+  private readonly cullPass: ParticleCullPass;
+  private readonly finalizePass: ParticleFinalizePass;
+  private readonly visibleList: GPUBuffer;
+  private readonly counter: GPUBuffer;
+  private readonly indirect: GPUBuffer;
+  private readonly frustumBuffer: GPUBuffer;
+  private readonly frustumData = new Float32Array(FRUSTUM_FLOATS);
+
+  private latestIsA = true;
+  private lastTime = 0;
+  private simulationTime = 0;
 
   private readonly colorDescriptor: Omit<TransientTextureDescriptor, "width" | "height">;
 
@@ -53,8 +78,53 @@ export class FrameRenderer {
     this.profiler = profiler;
     this.pool = new TransientTexturePool(gpu.device);
 
+    this.particleBuffers = createParticleBuffers(gpu.device);
+    this.simPass = new ParticleSimPass(gpu.device, shaderSources.particleSim, this.particleBuffers);
+
+    this.visibleList = gpu.device.createBuffer({
+      label: "particle-visible-list",
+      size: this.particleBuffers.count * 4,
+      usage: GPUBufferUsage.STORAGE,
+    });
+    this.counter = gpu.device.createBuffer({
+      label: "particle-counter",
+      size: 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.indirect = gpu.device.createBuffer({
+      label: "particle-indirect",
+      size: INDIRECT_BYTES,
+      usage: GPUBufferUsage.INDIRECT | GPUBufferUsage.STORAGE,
+    });
+    this.frustumBuffer = gpu.device.createBuffer({
+      label: "particle-frustum",
+      size: FRUSTUM_FLOATS * 4,
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+
+    this.cullPass = new ParticleCullPass(
+      gpu.device,
+      shaderSources.particleCull,
+      this.particleBuffers,
+      { visibleList: this.visibleList, counter: this.counter, frustum: this.frustumBuffer },
+    );
+    this.finalizePass = new ParticleFinalizePass(
+      gpu.device,
+      shaderSources.particleFinalize,
+      this.counter,
+      this.indirect,
+    );
+
     this.gbufferPass = new GBufferPass(gpu.device, mesh, shaderSources.gbuffer);
     this.outlinePass = new OutlinePass(gpu.device, COLOR_FORMAT, shaderSources.outline);
+    this.particlePass = new ParticleRenderPass(
+      gpu.device,
+      COLOR_FORMAT,
+      shaderSources.particleRender,
+      this.particleBuffers,
+      this.visibleList,
+      this.indirect,
+    );
     this.brightPass = new BloomBrightPass(gpu.device, shaderSources.bloom);
     this.downsamplePass = new BloomDownsamplePass(gpu.device, shaderSources.bloom);
     this.upsamplePass = new BloomUpsamplePass(gpu.device, shaderSources.bloom);
@@ -63,6 +133,7 @@ export class FrameRenderer {
     this.graph
       .add(this.gbufferPass)
       .add(this.outlinePass)
+      .add(this.particlePass)
       .add(this.brightPass)
       .add(this.downsamplePass)
       .add(this.upsamplePass)
@@ -77,6 +148,13 @@ export class FrameRenderer {
 
   render(): void {
     const { device, gpuContext, canvas } = this.gpu;
+
+    const now = performance.now();
+    const dt = this.lastTime === 0
+      ? 1 / 60
+      : Math.min((now - this.lastTime) / 1000, MAX_DELTA_SECONDS);
+    this.lastTime = now;
+    this.simulationTime += dt;
 
     const width = Math.max(2, Math.floor(canvas.width));
     const height = Math.max(2, Math.floor(canvas.height));
@@ -101,6 +179,22 @@ export class FrameRenderer {
     const canvasView = gpuContext.getCurrentTexture().createView();
     const encoder = device.createCommandEncoder({ label: "frame-encoder" });
 
+    extractFrustumPlanes(this.camera.viewProjection, this.frustumData);
+    device.queue.writeBuffer(this.frustumBuffer, 0, this.frustumData);
+
+    this.profiler?.beginPass(encoder, "particle-sim");
+    this.simPass.execute(encoder, this.latestIsA, dt, this.simulationTime);
+    this.profiler?.endPass(encoder, "particle-sim");
+    this.latestIsA = !this.latestIsA;
+
+    encoder.clearBuffer(this.counter, 0, 4);
+    this.profiler?.beginPass(encoder, "particle-cull");
+    this.cullPass.execute(encoder, this.latestIsA);
+    this.finalizePass.execute(encoder);
+    this.profiler?.endPass(encoder, "particle-cull");
+
+    const particleBuffer = this.latestIsA ? this.particleBuffers.a : this.particleBuffers.b;
+
     this.gbufferPass.prepare({
       encoder,
       albedoView: albedo.createView(),
@@ -114,6 +208,17 @@ export class FrameRenderer {
       sceneTexture: albedo,
       normalTexture: normalDepth,
       outputView: litColor.createView(),
+    });
+
+    this.particlePass.setCamera(
+      this.camera.viewProjection,
+      this.camera.right,
+      this.camera.up,
+    );
+    this.particlePass.prepare({
+      encoder,
+      particles: particleBuffer,
+      targetView: litColor.createView(),
     });
 
     this.brightPass.prepare({
@@ -163,5 +268,13 @@ export class FrameRenderer {
   destroy(): void {
     this.pool.destroyAll();
     this.gbufferPass.destroy();
+    this.simPass.destroy();
+    this.particlePass.destroy();
+    this.particleBuffers.a.destroy();
+    this.particleBuffers.b.destroy();
+    this.visibleList.destroy();
+    this.counter.destroy();
+    this.indirect.destroy();
+    this.frustumBuffer.destroy();
   }
 }
