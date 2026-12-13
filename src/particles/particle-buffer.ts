@@ -1,6 +1,7 @@
-export const PARTICLE_COUNT = 12000;
+export const DEFAULT_PARTICLE_COUNT = 12000;
+export const MAX_PARTICLE_COUNT = 500000;
+export const PARTICLE_PRESETS = [10000, 100000, 500000] as const;
 export const PARTICLE_STRIDE_FLOATS = 8;
-export const PARTICLE_BYTES = PARTICLE_COUNT * PARTICLE_STRIDE_FLOATS * 4;
 
 export interface ParticleBuffers {
   a: GPUBuffer;
@@ -9,10 +10,37 @@ export interface ParticleBuffers {
 }
 
 /**
- * 粒子初始数据：position(3) + life(1) + velocity(3) + seed(1)。
- * 位置分布在半径 1.2 的球体内，life 随机，便于错峰重生。
+ * 从 URL 查询参数解析粒子数，默认 12000，上限 50 万。
+ * 例：?particles=100000
  */
-export function createParticleData(count = PARTICLE_COUNT): Float32Array<ArrayBuffer> {
+export function resolveParticleCount(search: string): number {
+  const raw = new URLSearchParams(search).get("particles");
+  if (!raw) {
+    return DEFAULT_PARTICLE_COUNT;
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) {
+    return DEFAULT_PARTICLE_COUNT;
+  }
+  return Math.min(Math.floor(value), MAX_PARTICLE_COUNT);
+}
+
+/** 粒子越多，单个 billboard 越小，避免叠加过曝。 */
+export function particleScaleFor(count: number): number {
+  if (count >= 300000) {
+    return 0.35;
+  }
+  if (count >= 50000) {
+    return 0.55;
+  }
+  return 1.0;
+}
+
+/**
+ * 粒子初始数据：position(3) + life(1) + velocity(3) + seed(1)。
+ * 位置分布在半径 2.2 的球体内，life 随机，便于错峰重生。
+ */
+export function createParticleData(count = DEFAULT_PARTICLE_COUNT): Float32Array<ArrayBuffer> {
   const data = new Float32Array(count * PARTICLE_STRIDE_FLOATS);
 
   for (let index = 0; index < count; index += 1) {
@@ -35,8 +63,11 @@ export function createParticleData(count = PARTICLE_COUNT): Float32Array<ArrayBu
   return data;
 }
 
-export function createParticleBuffers(device: GPUDevice): ParticleBuffers {
-  const data = createParticleData();
+export function createParticleBuffers(
+  device: GPUDevice,
+  count = DEFAULT_PARTICLE_COUNT,
+): ParticleBuffers {
+  const data = createParticleData(count);
   const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
 
   const a = device.createBuffer({ label: "particles-a", size: data.byteLength, usage });
@@ -44,5 +75,5 @@ export function createParticleBuffers(device: GPUDevice): ParticleBuffers {
   device.queue.writeBuffer(a, 0, data);
   device.queue.writeBuffer(b, 0, data);
 
-  return { a, b, count: PARTICLE_COUNT };
+  return { a, b, count };
 }

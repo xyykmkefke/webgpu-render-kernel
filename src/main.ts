@@ -1,6 +1,7 @@
 import { initWebGPU } from "./core/device";
 import type { WebGPUContext } from "./core/device";
 import { createBoxGeometry } from "./geometry/box";
+import { resolveParticleCount } from "./particles/particle-buffer";
 import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
 import type { GpuMesh } from "./renderer/mesh";
@@ -14,6 +15,7 @@ interface KernelRuntime {
   mesh: GpuMesh;
   profiler: Profiler;
   renderer: FrameRenderer;
+  particleCount: number;
 }
 
 declare global {
@@ -36,6 +38,7 @@ function showFallback(error: unknown): void {
 }
 
 function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
+  const particleCount = resolveParticleCount(window.location.search);
   const camera = new OrbitCamera({
     distance: 4,
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
@@ -43,9 +46,45 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const geometry = createBoxGeometry(1.4);
   const mesh = uploadGeometry(gpu.device, geometry);
   const profiler = new Profiler(gpu.device);
-  const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
+  const renderer = new FrameRenderer(
+    gpu,
+    camera,
+    mesh,
+    profiler,
+    undefined,
+    particleCount,
+  );
 
-  window.__kernelRuntime = { canvas, gpu, camera, mesh, profiler, renderer };
+  window.__kernelRuntime = {
+    canvas,
+    gpu,
+    camera,
+    mesh,
+    profiler,
+    renderer,
+    particleCount,
+  };
+
+  /** WGSL 改动沿依赖链冒泡到这里，重建 renderer 完成模块级热重载。 */
+  if (import.meta.hot) {
+    import.meta.hot.accept("./renderer/frame-renderer", (module) => {
+      const runtime = window.__kernelRuntime;
+      if (!runtime || !module) {
+        return;
+      }
+      const NextFrameRenderer = module.FrameRenderer as typeof FrameRenderer;
+      const previous = runtime.renderer;
+      runtime.renderer = new NextFrameRenderer(
+        runtime.gpu,
+        runtime.camera,
+        runtime.mesh,
+        runtime.profiler,
+        undefined,
+        runtime.particleCount,
+      );
+      previous.destroy();
+    });
+  }
 
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
@@ -117,28 +156,6 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   };
 
   requestAnimationFrame(frame);
-}
-
-/**
- * WGSL 改动沿 `?raw → shaders/index → passes → frame-renderer` 冒泡到 main。
- * 这里用全局 runtime 替换 renderer，避免 main 模块重新执行时重复初始化。
- */
-if (import.meta.hot) {
-  import.meta.hot.accept("./renderer/frame-renderer", (module) => {
-    const runtime = window.__kernelRuntime;
-    if (!runtime || !module) {
-      return;
-    }
-    const NextFrameRenderer = module.FrameRenderer as typeof FrameRenderer;
-    const previous = runtime.renderer;
-    runtime.renderer = new NextFrameRenderer(
-      runtime.gpu,
-      runtime.camera,
-      runtime.mesh,
-      runtime.profiler,
-    );
-    previous.destroy();
-  });
 }
 
 async function main(): Promise<void> {

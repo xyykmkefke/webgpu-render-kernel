@@ -1,3 +1,5 @@
+override PARTICLE_SCALE: f32 = 1.0;
+
 struct Particle {
   position: vec3f,
   life: f32,
@@ -39,7 +41,7 @@ fn vs(
   let particle = particles[particleIndex];
   let corner = corners[vertexIndex];
   let lifeRatio = clamp(particle.life / 4.0, 0.0, 1.0);
-  let size = 0.015 + 0.03 * lifeRatio;
+  let size = (0.015 + 0.03 * lifeRatio) * PARTICLE_SCALE;
 
   let world = particle.position
     + camera.right * corner.x * size

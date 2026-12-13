@@ -18,7 +18,11 @@ import {
   BloomUpsamplePass,
 } from "../passes/bloom-pass";
 import { TonemapPass } from "../passes/tonemap-pass";
-import { createParticleBuffers } from "../particles/particle-buffer";
+import {
+  createParticleBuffers,
+  DEFAULT_PARTICLE_COUNT,
+  particleScaleFor,
+} from "../particles/particle-buffer";
 import type { ParticleBuffers } from "../particles/particle-buffer";
 import { extractFrustumPlanes, FRUSTUM_FLOATS } from "../particles/frustum";
 import { defaultShaderSources } from "../shaders";
@@ -33,8 +37,7 @@ const COUNTER_BYTES = 4;
 
 /**
  * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
- * 所有中间纹理来自 TransientTexturePool，粒子实例数由单张 indirect buffer 决定；
- * counter 会回读到面板，用于验证剔除确实生效。
+ * 粒子数由构造参数分档；所有中间纹理来自 TransientTexturePool。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -77,13 +80,14 @@ export class FrameRenderer {
     mesh: GpuMesh,
     profiler: Profiler | null = null,
     shaderSources: ShaderSources = defaultShaderSources,
+    particleCount: number = DEFAULT_PARTICLE_COUNT,
   ) {
     this.gpu = gpu;
     this.camera = camera;
     this.profiler = profiler;
     this.pool = new TransientTexturePool(gpu.device);
 
-    this.particleBuffers = createParticleBuffers(gpu.device);
+    this.particleBuffers = createParticleBuffers(gpu.device, particleCount);
     this.simPass = new ParticleSimPass(gpu.device, shaderSources.particleSim, this.particleBuffers);
 
     this.visibleList = gpu.device.createBuffer({
@@ -134,6 +138,7 @@ export class FrameRenderer {
       this.particleBuffers,
       this.visibleList,
       this.indirect,
+      particleScaleFor(particleCount),
     );
     this.brightPass = new BloomBrightPass(gpu.device, shaderSources.bloom);
     this.downsamplePass = new BloomDownsamplePass(gpu.device, shaderSources.bloom);

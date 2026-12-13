@@ -12,6 +12,7 @@ const CAMERA_FLOATS = 24;
 /**
  * 粒子渲染 Pass：instanced billboard，可见实例由 visibleList 间接索引，
  * 实例数量来自单张 indirect args buffer，叠加到已有场景色（加法混合）。
+ * PARTICLE_SCALE 通过 pipeline override constant 按挡位缩放。
  */
 export class ParticleRenderPass implements RenderPassNode {
   readonly name = "particles";
@@ -35,6 +36,7 @@ export class ParticleRenderPass implements RenderPassNode {
     buffers: ParticleBuffers,
     visibleList: GPUBuffer,
     indirect: GPUBuffer,
+    particleScale = 1,
   ) {
     this.device = device;
     this.buffers = buffers;
@@ -66,7 +68,11 @@ export class ParticleRenderPass implements RenderPassNode {
     this.pipeline = device.createRenderPipeline({
       label: "particle-render-pipeline",
       layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
-      vertex: { module, entryPoint: "vs" },
+      vertex: {
+        module,
+        entryPoint: "vs",
+        constants: { PARTICLE_SCALE: particleScale },
+      },
       fragment: {
         module,
         entryPoint: "fs",
