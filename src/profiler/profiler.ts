@@ -15,6 +15,8 @@ export class Profiler {
   private readonly overlay: ProfilerOverlay;
   private lastPaint = 0;
   private errorMessage: string | null = null;
+  private particleVisible = 0;
+  private particleTotal = 0;
 
   constructor(device: GPUDevice) {
     this.timer = new GpuTimer(device);
@@ -31,6 +33,11 @@ export class Profiler {
 
   finish(encoder: GPUCommandEncoder): void {
     this.timer.finish(encoder);
+  }
+
+  setParticleCounts(visible: number, total: number): void {
+    this.particleVisible = visible;
+    this.particleTotal = total;
   }
 
   reportError(error: unknown): void {
@@ -55,6 +62,8 @@ export class Profiler {
         gpuMs: this.timer.ms,
         gpuSupported: this.timer.supported,
         passes: this.timer.passes,
+        particleVisible: this.particleVisible,
+        particleTotal: this.particleTotal,
       };
       this.overlay.update(snapshot);
     }

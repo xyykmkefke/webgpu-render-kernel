@@ -10,7 +10,7 @@ describe("createParticleData", () => {
     expect(data.length).toBe(100 * PARTICLE_STRIDE_FLOATS);
   });
 
-  it("初始位置落在半径 1.2 的球内", () => {
+  it("初始位置落在半径 2.2 的球内", () => {
     const data = createParticleData(500);
     for (let i = 0; i < 500; i += 1) {
       const offset = i * PARTICLE_STRIDE_FLOATS;
@@ -19,7 +19,7 @@ describe("createParticleData", () => {
         data[offset + 1],
         data[offset + 2],
       );
-      expect(length).toBeLessThanOrEqual(1.2 + 1e-5);
+      expect(length).toBeLessThanOrEqual(2.2 + 1e-5);
     }
   });
 

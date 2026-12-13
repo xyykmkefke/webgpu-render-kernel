@@ -6,6 +6,8 @@ export interface ProfilerSnapshot {
   gpuMs: number;
   gpuSupported: boolean;
   passes: GpuPassTiming[];
+  particleVisible: number;
+  particleTotal: number;
 }
 
 const MONOSPACE = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
@@ -42,6 +44,10 @@ export class ProfilerOverlay {
       `CPU  ${snapshot.cpuMs.toFixed(2)} ms`,
       `GPU  ${gpu}`,
     ];
+
+    if (snapshot.particleTotal > 0) {
+      lines.push(`CULL ${snapshot.particleVisible} / ${snapshot.particleTotal}`);
+    }
 
     if (snapshot.gpuSupported) {
       for (const pass of snapshot.passes) {

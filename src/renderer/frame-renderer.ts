@@ -29,10 +29,12 @@ import type { GpuMesh } from "./mesh";
 const COLOR_FORMAT: GPUTextureFormat = "rgba16float";
 const MAX_DELTA_SECONDS = 0.05;
 const INDIRECT_BYTES = 16;
+const COUNTER_BYTES = 4;
 
 /**
  * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
- * 所有中间纹理来自 TransientTexturePool，粒子实例数由单张 indirect buffer 决定。
+ * 所有中间纹理来自 TransientTexturePool，粒子实例数由单张 indirect buffer 决定；
+ * counter 会回读到面板，用于验证剔除确实生效。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -56,6 +58,7 @@ export class FrameRenderer {
   private readonly finalizePass: ParticleFinalizePass;
   private readonly visibleList: GPUBuffer;
   private readonly counter: GPUBuffer;
+  private readonly counterReadback: GPUBuffer;
   private readonly indirect: GPUBuffer;
   private readonly frustumBuffer: GPUBuffer;
   private readonly frustumData = new Float32Array(FRUSTUM_FLOATS);
@@ -63,6 +66,8 @@ export class FrameRenderer {
   private latestIsA = true;
   private lastTime = 0;
   private simulationTime = 0;
+  private pendingCounterRead = false;
+  private visibleCount = 0;
 
   private readonly colorDescriptor: Omit<TransientTextureDescriptor, "width" | "height">;
 
@@ -88,8 +93,13 @@ export class FrameRenderer {
     });
     this.counter = gpu.device.createBuffer({
       label: "particle-counter",
-      size: 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+      size: COUNTER_BYTES,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC,
+    });
+    this.counterReadback = gpu.device.createBuffer({
+      label: "particle-counter-readback",
+      size: COUNTER_BYTES,
+      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
     });
     this.indirect = gpu.device.createBuffer({
       label: "particle-indirect",
@@ -187,10 +197,13 @@ export class FrameRenderer {
     this.profiler?.endPass(encoder, "particle-sim");
     this.latestIsA = !this.latestIsA;
 
-    encoder.clearBuffer(this.counter, 0, 4);
+    encoder.clearBuffer(this.counter, 0, COUNTER_BYTES);
     this.profiler?.beginPass(encoder, "particle-cull");
     this.cullPass.execute(encoder, this.latestIsA);
     this.finalizePass.execute(encoder);
+    if (!this.pendingCounterRead) {
+      encoder.copyBufferToBuffer(this.counter, 0, this.counterReadback, 0, COUNTER_BYTES);
+    }
     this.profiler?.endPass(encoder, "particle-cull");
 
     const particleBuffer = this.latestIsA ? this.particleBuffers.a : this.particleBuffers.b;
@@ -256,6 +269,9 @@ export class FrameRenderer {
 
     device.queue.submit([encoder.finish()]);
 
+    this.readVisibleCount();
+    this.profiler?.setParticleCounts(this.visibleCount, this.particleBuffers.count);
+
     for (const texture of [albedo, normalDepth, litColor, bloomA, bloomB, bloomC, depth]) {
       this.pool.release(texture);
     }
@@ -263,6 +279,26 @@ export class FrameRenderer {
     if (leaked > 0) {
       console.warn(`[FrameRenderer] 纹理泄漏 ${leaked} 个`);
     }
+  }
+
+  private readVisibleCount(): void {
+    if (this.pendingCounterRead) {
+      return;
+    }
+    this.pendingCounterRead = true;
+    void this.counterReadback
+      .mapAsync(GPUMapMode.READ)
+      .then(() => {
+        const data = new Uint32Array(this.counterReadback.getMappedRange().slice(0));
+        this.counterReadback.unmap();
+        this.visibleCount = data[0] ?? 0;
+      })
+      .catch(() => {
+        // 回读失败时保留上一次有效值。
+      })
+      .finally(() => {
+        this.pendingCounterRead = false;
+      });
   }
 
   destroy(): void {
@@ -274,6 +310,7 @@ export class FrameRenderer {
     this.particleBuffers.b.destroy();
     this.visibleList.destroy();
     this.counter.destroy();
+    this.counterReadback.destroy();
     this.indirect.destroy();
     this.frustumBuffer.destroy();
   }

@@ -17,7 +17,7 @@ export function createParticleData(count = PARTICLE_COUNT): Float32Array<ArrayBu
 
   for (let index = 0; index < count; index += 1) {
     const offset = index * PARTICLE_STRIDE_FLOATS;
-    const radius = Math.cbrt(Math.random()) * 1.2;
+    const radius = Math.cbrt(Math.random()) * 2.2;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     const sinPhi = Math.sin(phi);
