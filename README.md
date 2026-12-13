@@ -8,6 +8,24 @@
 - **不负责**：完整编辑器、资产管线、物理 / 动画系统等通用引擎功能——一律不做。
 - **下游**：被 **P3** 依赖（Bloom / 描边 / 粒子）。
 
+## 当前状态（里程碑进展）
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M1 | 设备初始化 / 轨道相机 / 程序化网格 / 深度测试 / Render Graph 资源骨架 | ✅ |
+| M2 | GPU 粒子（Compute 流场）/ 实例级视锥剔除 / G-Buffer / 描边 / Bloom | ✅ |
+| M3 | 逐 Pass GPU 计时 / WGSL 模块级热重载 / npm 包封装 | ✅ |
+
+调试参数（URL query）：
+
+| 参数 | 说明 |
+|---|---|
+| `?particles=100000` | 粒子数（默认 12000，上限 50 万） |
+| `?spread=6` | 粒子分布半径（默认 2.2） |
+| `?resolution=1920x1080` | 固定渲染分辨率并保持 16:9 等比显示 |
+
+实测数据见 [`docs/performance.md`](docs/performance.md)。
+
 ## 技术栈
 - Vite 5 + TypeScript 5 + 原生 WebGPU（WGSL）
 - 依赖：`wgpu-matrix`；测试框架：`vitest`
@@ -22,41 +40,61 @@
 npm install
 npm run dev
 ```
-打开终端输出的本地地址，即可看到背景色随时间变化的清屏画面。
+打开终端输出的本地地址，即可看到程序化立方体 + GPU 粒子 + 描边 / Bloom / Tonemap 后处理链，左上角为实时性能面板（FPS / CPU / GPU / CULL），支持拖拽旋转与滚轮缩放。
 
 ## 脚本说明
 | 脚本 | 说明 |
 |---|---|
 | `npm run dev` | 启动 Vite 开发服务器 |
 | `npm run build` | 类型检查并构建生产产物到 `dist/` |
+| `npm run build:lib` | 构建 npm 库产物到 `dist-lib/`（ESM + d.ts） |
 | `npm run preview` | 本地预览构建产物 |
 | `npm run typecheck` | 仅执行 TypeScript 类型检查 |
 | `npm test` | 运行 Vitest 单元测试 |
+
+## 作为 npm 包使用（M3 交付）
+P3 通过本地依赖引用本内核：
+
+```json
+{
+  "dependencies": {
+    "webgpu-render-kernel": "file:../webgpu-render-kernel"
+  }
+}
+```
+
+完整 API、安装与示例见 [`docs/library-usage.md`](docs/library-usage.md)。
 
 ## 目录结构
 ```text
 .
 ├── index.html
 ├── src/
-│   ├── main.ts          # 入口：初始化 WebGPU 并驱动渲染循环
-│   └── core/
-│       └── device.ts    # WebGPU adapter/device/context 初始化
-├── tests/
-│   └── smoke.test.ts    # Vitest 纯函数冒烟测试（不依赖真实 WebGPU）
+│   ├── main.ts          # 演示入口：相机 / 交互 / 帧循环
+│   ├── index.ts         # npm 包公共 API
+│   ├── core/            # WebGPU device / queue 初始化
+│   ├── graph/           # RenderGraph：Pass 依赖拓扑排序
+│   ├── resource/        # 瞬态纹理池 / Uniform 环形缓冲
+│   ├── geometry/        # 程序化几何
+│   ├── scene/           # 轨道相机
+│   ├── renderer/        # 帧编排 / 网格上传
+│   ├── passes/          # G-Buffer / 描边 / Bloom / Tonemap / 粒子
+│   ├── particles/       # 粒子数据 / 视锥平面
+│   ├── profiler/        # GPU 计时 / CPU 帧统计 / 调试面板
+│   └── shaders/         # WGSL（含模块级热重载）
+├── tests/               # Vitest 单元测试（不依赖真实 WebGPU）
 ├── docs/
-│   └── spec.md          # 完整技术规格
+│   ├── spec.md              # 完整技术规格
+│   ├── performance.md       # 性能实测数据
+│   ├── development-flow.md  # 开发流程（六关 + 终审）
+│   ├── library-usage.md     # npm 包使用说明
+│   └── reference/           # 参考分析与取舍
 ├── assets/              # 测试用 glTF 模型 / 环境贴图等
 ├── package.json
 ├── tsconfig.json
-└── vite.config.ts
+├── vite.config.ts
+└── vite.lib.config.ts   # npm 库构建配置
 ```
-
-## 目录
-| 路径 | 用途 |
-|---|---|
-| `docs/spec.md` | 完整技术规格、模块难点、里程碑、验收标准、参考基座 |
-| `src/` | 源码（TS + WebGPU 工程） |
-| `assets/` | 测试用 glTF 模型 / 环境贴图等 |
 
 ## 许可
 本项目基于 [MIT License](LICENSE) 发布。Copyright (c) 2026 xyykmkefke。
