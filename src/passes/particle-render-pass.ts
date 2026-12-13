@@ -5,6 +5,7 @@ export interface ParticleRenderResources {
   encoder: GPUCommandEncoder;
   particles: GPUBuffer;
   targetView: GPUTextureView;
+  depthView: GPUTextureView;
 }
 
 const CAMERA_FLOATS = 24;
@@ -12,7 +13,7 @@ const CAMERA_FLOATS = 24;
 /**
  * 粒子渲染 Pass：instanced billboard，可见实例由 visibleList 间接索引，
  * 实例数量来自单张 indirect args buffer，叠加到已有场景色（加法混合）。
- * PARTICLE_SCALE 通过 pipeline override constant 按挡位缩放。
+ * 复用 G-Buffer 深度做遮挡测试，粒子被立方体遮挡时丢弃。
  */
 export class ParticleRenderPass implements RenderPassNode {
   readonly name = "particles";
@@ -87,6 +88,11 @@ export class ParticleRenderPass implements RenderPassNode {
         ],
       },
       primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: {
+        format: "depth24plus",
+        depthWriteEnabled: false,
+        depthCompare: "less",
+      },
     });
 
     this.cameraBuffer = device.createBuffer({
@@ -139,6 +145,11 @@ export class ParticleRenderPass implements RenderPassNode {
           storeOp: "store",
         },
       ],
+      depthStencilAttachment: {
+        view: resources.depthView,
+        depthLoadOp: "load",
+        depthStoreOp: "store",
+      },
     });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, bindGroup);

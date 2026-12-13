@@ -241,6 +241,7 @@ export class FrameRenderer {
       encoder,
       particles: particleBuffer,
       targetView: litColor.createView(),
+      depthView: depth.createView(),
     });
 
     this.brightPass.prepare({

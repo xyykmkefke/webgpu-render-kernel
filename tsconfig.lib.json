@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist-lib",
+    "types": ["@webgpu/types", "vite/client"]
+  },
+  "include": ["src"],
+  "exclude": ["src/main.ts"]
+}

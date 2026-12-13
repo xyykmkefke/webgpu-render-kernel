@@ -41,6 +41,10 @@ function showFallback(error: unknown): void {
 function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const particleCount = resolveParticleCount(window.location.search);
   const particleSpread = resolveParticleSpread(window.location.search);
+  const resolutionParam = new URLSearchParams(window.location.search).get("resolution");
+  const fixedResolution = resolutionParam
+    ? resolutionParam.split("x").map((value) => Number(value))
+    : null;
   const camera = new OrbitCamera({
     distance: 4,
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
@@ -93,8 +97,28 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
 
   const resize = (): void => {
     const dpr = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
-    const height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    let width = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    let height = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (
+      fixedResolution &&
+      fixedResolution.length === 2 &&
+      fixedResolution.every((value) => Number.isFinite(value) && value > 0)
+    ) {
+      width = Math.floor(fixedResolution[0]);
+      height = Math.floor(fixedResolution[1]);
+      const aspect = width / height;
+      const windowAspect = window.innerWidth / window.innerHeight;
+      if (windowAspect > aspect) {
+        canvas.style.height = "100vh";
+        canvas.style.width = `${Math.round(window.innerHeight * aspect)}px`;
+      } else {
+        canvas.style.width = "100vw";
+        canvas.style.height = `${Math.round(window.innerWidth / aspect)}px`;
+      }
+    } else {
+      canvas.style.width = "100vw";
+      canvas.style.height = "100vh";
+    }
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
