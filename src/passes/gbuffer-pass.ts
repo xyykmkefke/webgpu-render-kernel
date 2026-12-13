@@ -1,23 +1,25 @@
 import type { RenderPassNode } from "../graph/render-graph";
 import type { GpuMesh } from "../renderer/mesh";
-import shaderSource from "../shaders/basic.wgsl?raw";
+import shaderSource from "../shaders/gbuffer.wgsl?raw";
 
-export interface ScenePassResources {
+export interface GBufferResources {
   encoder: GPUCommandEncoder;
-  colorView: GPUTextureView;
+  albedoView: GPUTextureView;
+  normalDepthView: GPUTextureView;
   depthView: GPUTextureView;
 }
 
-const CAMERA_FLOATS = 20; // mat4(16) + eye(3) + pad(1)
+const CAMERA_FLOATS = 20;
+const FLOATS_PER_VERTEX = 6;
 
 /**
- * 场景 Pass：绘制网格并写入颜色 / 深度附件。
- * 资源由调用方每帧 prepare()；cameras 数据通过显式 bind group 传递。
+ * G-Buffer Pass：一次绘制同时输出 Albedo 与 Normal+Depth 两张离屏纹理。
+ * 颜色格式统一 rgba16float，供后续描边 / Bloom / Tonemap 使用。
  */
-export class ScenePass implements RenderPassNode {
-  readonly name = "scene";
-  readonly reads = ["hdr", "depth"] as const;
-  readonly writes = ["hdr"] as const;
+export class GBufferPass implements RenderPassNode {
+  readonly name = "gbuffer";
+  readonly reads = ["depth"] as const;
+  readonly writes = ["albedo", "normalDepth", "depth"] as const;
 
   private readonly device: GPUDevice;
   private readonly pipeline: GPURenderPipeline;
@@ -25,17 +27,16 @@ export class ScenePass implements RenderPassNode {
   private readonly bindGroup: GPUBindGroup;
   private readonly mesh: GpuMesh;
   private readonly cameraData = new Float32Array(CAMERA_FLOATS);
+  private resources: GBufferResources | null = null;
 
-  private resources: ScenePassResources | null = null;
-
-  constructor(device: GPUDevice, format: GPUTextureFormat, mesh: GpuMesh) {
+  constructor(device: GPUDevice, mesh: GpuMesh) {
     this.device = device;
     this.mesh = mesh;
 
-    const module = device.createShaderModule({ label: "basic", code: shaderSource });
+    const module = device.createShaderModule({ label: "gbuffer", code: shaderSource });
 
     const bindGroupLayout = device.createBindGroupLayout({
-      label: "scene-camera-layout",
+      label: "gbuffer-camera-layout",
       entries: [
         {
           binding: 0,
@@ -45,20 +46,15 @@ export class ScenePass implements RenderPassNode {
       ],
     });
 
-    const pipelineLayout = device.createPipelineLayout({
-      label: "scene-pipeline-layout",
-      bindGroupLayouts: [bindGroupLayout],
-    });
-
     this.pipeline = device.createRenderPipeline({
-      label: "scene-pipeline",
-      layout: pipelineLayout,
+      label: "gbuffer-pipeline",
+      layout: device.createPipelineLayout({ bindGroupLayouts: [bindGroupLayout] }),
       vertex: {
         module,
         entryPoint: "vs",
         buffers: [
           {
-            arrayStride: 6 * 4,
+            arrayStride: FLOATS_PER_VERTEX * 4,
             attributes: [
               { shaderLocation: 0, offset: 0, format: "float32x3" },
               { shaderLocation: 1, offset: 3 * 4, format: "float32x3" },
@@ -69,7 +65,7 @@ export class ScenePass implements RenderPassNode {
       fragment: {
         module,
         entryPoint: "fs",
-        targets: [{ format }],
+        targets: [{ format: "rgba16float" }, { format: "rgba16float" }],
       },
       primitive: { topology: "triangle-list", cullMode: "none" },
       depthStencil: {
@@ -80,19 +76,19 @@ export class ScenePass implements RenderPassNode {
     });
 
     this.cameraBuffer = device.createBuffer({
-      label: "scene-camera",
+      label: "gbuffer-camera",
       size: CAMERA_FLOATS * 4,
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
 
     this.bindGroup = device.createBindGroup({
-      label: "scene-camera-bind-group",
+      label: "gbuffer-camera-bind-group",
       layout: bindGroupLayout,
       entries: [{ binding: 0, resource: { buffer: this.cameraBuffer } }],
     });
   }
 
-  prepare(resources: ScenePassResources): void {
+  prepare(resources: GBufferResources): void {
     this.resources = resources;
   }
 
@@ -104,17 +100,23 @@ export class ScenePass implements RenderPassNode {
   execute(): void {
     const resources = this.resources;
     if (!resources) {
-      throw new Error("ScenePass.execute() 前必须调用 prepare()");
+      throw new Error("GBufferPass.execute() 前必须调用 prepare()");
     }
 
     this.device.queue.writeBuffer(this.cameraBuffer, 0, this.cameraData);
 
     const pass = resources.encoder.beginRenderPass({
-      label: "scene-pass",
+      label: "gbuffer-pass",
       colorAttachments: [
         {
-          view: resources.colorView,
-          clearValue: { r: 0.02, g: 0.02, b: 0.035, a: 1 },
+          view: resources.albedoView,
+          clearValue: { r: 0, g: 0, b: 0, a: 1 },
+          loadOp: "clear",
+          storeOp: "store",
+        },
+        {
+          view: resources.normalDepthView,
+          clearValue: { r: 0.5, g: 0.5, b: 1, a: 1 },
           loadOp: "clear",
           storeOp: "store",
         },

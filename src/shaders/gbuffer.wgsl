@@ -24,8 +24,13 @@ fn vs(
   return output;
 }
 
+struct GBufferOutput {
+  @location(0) albedo: vec4f,
+  @location(1) normalDepth: vec4f,
+}
+
 @fragment
-fn fs(input: VertexOutput) -> @location(0) vec4f {
+fn fs(input: VertexOutput) -> GBufferOutput {
   let n = normalize(input.normal);
   let lightDirection = normalize(vec3f(0.6, 1.0, 0.8));
   let diffuse = max(dot(n, lightDirection), 0.0);
@@ -35,7 +40,12 @@ fn fs(input: VertexOutput) -> @location(0) vec4f {
 
   let baseColor = vec3f(0.42, 0.68, 1.0);
   let rimColor = vec3f(0.35, 0.55, 0.95);
-  let color = baseColor * (0.18 + 0.82 * diffuse) + rimColor * rim * 0.35;
+  let albedo = baseColor * (0.18 + 0.82 * diffuse) + rimColor * rim * 0.35;
 
-  return vec4f(color, 1.0);
+  let depth = clamp(distance(camera.eye, input.worldPosition) / 50.0, 0.0, 1.0);
+
+  var output: GBufferOutput;
+  output.albedo = vec4f(albedo, 1.0);
+  output.normalDepth = vec4f(n * 0.5 + 0.5, depth);
+  return output;
 }
