@@ -5,7 +5,7 @@
  * poll() 在下一帧异步读取，避免阻塞渲染循环。
  * 不支持 timestamp-query 时整体降级为空操作。
  */
-const MAX_PASSES = 8;
+const MAX_PASSES = 16;
 const QUERY_COUNT = MAX_PASSES * 2;
 const TIMESTAMP_BYTES = QUERY_COUNT * 8;
 
@@ -87,7 +87,7 @@ export class GpuTimer {
 
   finish(encoder: GPUCommandEncoder): void {
     const { querySet, resolveBuffer, readbackBuffer } = this;
-    if (!querySet || !resolveBuffer || !readbackBuffer) {
+    if (!querySet || !resolveBuffer || !readbackBuffer || this.pending) {
       return;
     }
     encoder.resolveQuerySet(querySet, 0, QUERY_COUNT, resolveBuffer, 0);
