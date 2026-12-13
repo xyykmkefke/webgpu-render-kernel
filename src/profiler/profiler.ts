@@ -59,6 +59,7 @@ export class Profiler {
       const snapshot: ProfilerSnapshot = {
         fps: this.stats.fps,
         cpuMs: this.stats.cpuMs,
+        cpuP95: this.stats.cpuP95,
         gpuMs: this.timer.ms,
         gpuSupported: this.timer.supported,
         passes: this.timer.passes,

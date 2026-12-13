@@ -3,6 +3,7 @@ import type { GpuPassTiming } from "./gpu-timer";
 export interface ProfilerSnapshot {
   fps: number;
   cpuMs: number;
+  cpuP95: number;
   gpuMs: number;
   gpuSupported: boolean;
   passes: GpuPassTiming[];
@@ -42,12 +43,14 @@ export class ProfilerOverlay {
     const lines = [
       `FPS  ${snapshot.fps.toFixed(1)}`,
       `CPU  ${snapshot.cpuMs.toFixed(2)} ms`,
+      `P95  ${snapshot.cpuP95.toFixed(2)} ms`,
       `GPU  ${gpu}`,
     ];
 
     if (snapshot.particleTotal > 0) {
       lines.push(`CULL ${snapshot.particleVisible} / ${snapshot.particleTotal}`);
     }
+
 
     if (snapshot.gpuSupported) {
       for (const pass of snapshot.passes) {
