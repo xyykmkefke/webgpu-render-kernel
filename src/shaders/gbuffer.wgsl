@@ -4,7 +4,12 @@ struct Camera {
   _pad: f32,
 }
 
+struct Model {
+  model: mat4x4f,
+}
+
 @group(0) @binding(0) var<uniform> camera: Camera;
+@group(1) @binding(0) var<uniform> model: Model;
 
 struct VertexOutput {
   @builtin(position) position: vec4f,
@@ -17,10 +22,12 @@ fn vs(
   @location(0) position: vec3f,
   @location(1) normal: vec3f,
 ) -> VertexOutput {
+  let worldPosition = model.model * vec4f(position, 1.0);
+
   var output: VertexOutput;
-  output.position = camera.viewProjection * vec4f(position, 1.0);
-  output.normal = normal;
-  output.worldPosition = position;
+  output.position = camera.viewProjection * worldPosition;
+  output.normal = normalize((model.model * vec4f(normal, 0.0)).xyz);
+  output.worldPosition = worldPosition.xyz;
   return output;
 }
 

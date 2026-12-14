@@ -4,15 +4,16 @@ import { createBoxGeometry } from "./geometry/box";
 import { resolveParticleCount, resolveParticleSpread } from "./particles/particle-buffer";
 import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
-import type { GpuMesh } from "./renderer/mesh";
 import { uploadGeometry } from "./renderer/mesh";
 import { OrbitCamera } from "./scene/orbit-camera";
+import { Scene } from "./scene/scene";
+import { mat4 } from "wgpu-matrix";
 
 interface KernelRuntime {
   canvas: HTMLCanvasElement;
   gpu: WebGPUContext;
   camera: OrbitCamera;
-  mesh: GpuMesh;
+  scene: Scene;
   profiler: Profiler;
   renderer: FrameRenderer;
   particleCount: number;
@@ -38,6 +39,15 @@ function showFallback(error: unknown): void {
   document.body.appendChild(el);
 }
 
+function createDemoScene(device: GPUDevice): Scene {
+  const mesh = uploadGeometry(device, createBoxGeometry(1.0));
+  const scene = new Scene();
+  scene.add(mesh, new Float32Array(mat4.translation([-1.7, 0, 0])));
+  scene.add(mesh, new Float32Array(mat4.translation([0, 0, 1.7])));
+  scene.add(mesh, new Float32Array(mat4.translation([1.7, 0, 0])));
+  return scene;
+}
+
 function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const particleCount = resolveParticleCount(window.location.search);
   const particleSpread = resolveParticleSpread(window.location.search);
@@ -45,17 +55,17 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
   const fixedResolution = resolutionParam
     ? resolutionParam.split("x").map((value) => Number(value))
     : null;
+
   const camera = new OrbitCamera({
     distance: 4,
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
   });
-  const geometry = createBoxGeometry(1.4);
-  const mesh = uploadGeometry(gpu.device, geometry);
+  const scene = createDemoScene(gpu.device);
   const profiler = new Profiler(gpu.device);
   const renderer = new FrameRenderer(
     gpu,
     camera,
-    mesh,
+    scene,
     profiler,
     undefined,
     particleCount,
@@ -66,14 +76,13 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     canvas,
     gpu,
     camera,
-    mesh,
+    scene,
     profiler,
     renderer,
     particleCount,
     particleSpread,
   };
 
-  /** WGSL 改动沿依赖链冒泡到这里，重建 renderer 完成模块级热重载。 */
   if (import.meta.hot) {
     import.meta.hot.accept("./renderer/frame-renderer", (module) => {
       const runtime = window.__kernelRuntime;
@@ -85,7 +94,7 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
       runtime.renderer = new NextFrameRenderer(
         runtime.gpu,
         runtime.camera,
-        runtime.mesh,
+        runtime.scene,
         runtime.profiler,
         undefined,
         runtime.particleCount,

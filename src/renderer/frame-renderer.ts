@@ -4,6 +4,7 @@ import type { RenderPassNode } from "../graph/render-graph";
 import { TransientTexturePool } from "../resource/texture-pool";
 import type { TransientTextureDescriptor } from "../resource/texture-pool";
 import type { OrbitCamera } from "../scene/orbit-camera";
+import type { Scene } from "../scene/scene";
 import { GBufferPass } from "../passes/gbuffer-pass";
 import { OutlinePass } from "../passes/outline-pass";
 import { ParticleSimPass } from "../passes/particle-sim-pass";
@@ -28,7 +29,6 @@ import type { ParticleBuffers } from "../particles/particle-buffer";
 import { defaultShaderSources } from "../shaders";
 import type { ShaderSources } from "../shaders";
 import type { Profiler } from "../profiler/profiler";
-import type { GpuMesh } from "./mesh";
 
 const COLOR_FORMAT: GPUTextureFormat = "rgba16float";
 const MAX_DELTA_SECONDS = 0.05;
@@ -37,8 +37,8 @@ const COUNTER_BYTES = 4;
 const CAMERA_BYTES = 64;
 
 /**
- * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
- * 纹理描述符与释放数组均预分配，避免每帧分配触发 GC（针对 50 万档 CPU P95 尖峰）。
+ * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer（多实例）→ 描边 → 粒子叠加 → Bloom → Tonemap。
+ * 纹理描述符与释放数组均预分配，避免每帧分配触发 GC。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -85,7 +85,7 @@ export class FrameRenderer {
   constructor(
     gpu: WebGPUContext,
     camera: OrbitCamera,
-    mesh: GpuMesh,
+    scene: Scene,
     profiler: Profiler | null = null,
     shaderSources: ShaderSources = defaultShaderSources,
     particleCount: number = DEFAULT_PARTICLE_COUNT,
@@ -141,7 +141,7 @@ export class FrameRenderer {
       this.indirect,
     );
 
-    this.gbufferPass = new GBufferPass(gpu.device, mesh, shaderSources.gbuffer);
+    this.gbufferPass = new GBufferPass(gpu.device, scene, shaderSources.gbuffer);
     this.outlinePass = new OutlinePass(gpu.device, COLOR_FORMAT, shaderSources.outline);
     this.particlePass = new ParticleRenderPass(
       gpu.device,

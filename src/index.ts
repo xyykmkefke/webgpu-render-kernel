@@ -9,6 +9,8 @@ export type { BoxGeometry } from "./geometry/box";
 
 export { OrbitCamera } from "./scene/orbit-camera";
 export type { OrbitCameraOptions } from "./scene/orbit-camera";
+export { Scene, identityMat4 } from "./scene/scene";
+export type { SceneInstance } from "./scene/scene";
 
 export { Profiler } from "./profiler/profiler";
 export { FrameStats } from "./profiler/frame-stats";
