@@ -1,3 +1,4 @@
+import { mat4 } from "wgpu-matrix";
 import type { RenderPassNode } from "../graph/render-graph";
 import type { GpuMesh } from "../renderer/mesh";
 import type { Scene } from "../scene/scene";
@@ -11,7 +12,7 @@ export interface GBufferResources {
 
 const CAMERA_FLOATS = 20;
 const FLOATS_PER_VERTEX = 6;
-const MODEL_BYTES = 64;
+const MODEL_BYTES = 128;
 
 interface SceneDraw {
   mesh: GpuMesh;
@@ -113,6 +114,12 @@ export class GBufferPass implements RenderPassNode {
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
       });
       device.queue.writeBuffer(modelBuffer, 0, instance.model);
+
+      const normalMatrix = new Float32Array(mat4.transpose(mat4.inverse(instance.model)));
+      const modelData = new Float32Array(32);
+      modelData.set(instance.model, 0);
+      modelData.set(normalMatrix, 16);
+      device.queue.writeBuffer(modelBuffer, 0, modelData);
 
       const bindGroup = device.createBindGroup({
         label: "gbuffer-model-bind-group",

@@ -5,6 +5,7 @@ const SIM_PARAMS_FLOATS = 4;
 
 /**
  * 粒子 Sim Pass：compute 更新流场、生命周期与重生，结果写入 ping-pong 另一侧缓冲。
+ * 每次执行只处理前 count 个粒子，支持运行时降档。
  */
 export class ParticleSimPass {
   private readonly device: GPUDevice;
@@ -13,11 +14,9 @@ export class ParticleSimPass {
   private readonly bindGroupAb: GPUBindGroup;
   private readonly bindGroupBa: GPUBindGroup;
   private readonly paramsData = new Float32Array(SIM_PARAMS_FLOATS);
-  private readonly workgroupCount: number;
 
   constructor(device: GPUDevice, shaderSource: string, buffers: ParticleBuffers) {
     this.device = device;
-    this.workgroupCount = Math.ceil(buffers.count / WORKGROUP_SIZE);
 
     const module = device.createShaderModule({ label: "particle-sim", code: shaderSource });
 
@@ -74,6 +73,7 @@ export class ParticleSimPass {
     dt: number,
     time: number,
     spread: number,
+    count: number,
   ): void {
     this.paramsData[0] = dt;
     this.paramsData[1] = time;
@@ -83,7 +83,7 @@ export class ParticleSimPass {
     const pass = encoder.beginComputePass({ label: "particle-sim" });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, inputIsA ? this.bindGroupAb : this.bindGroupBa);
-    pass.dispatchWorkgroups(this.workgroupCount);
+    pass.dispatchWorkgroups(Math.ceil(count / WORKGROUP_SIZE));
     pass.end();
   }
 

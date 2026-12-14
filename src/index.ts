@@ -3,9 +3,10 @@ export type { WebGPUContext } from "./core/device";
 
 export { FrameRenderer } from "./renderer/frame-renderer";
 export { uploadGeometry } from "./renderer/mesh";
-export type { GpuMesh } from "./renderer/mesh";
+export type { GeometryData, GpuMesh } from "./renderer/mesh";
 export { createBoxGeometry } from "./geometry/box";
 export type { BoxGeometry } from "./geometry/box";
+export { extractGltfPrimitive, loadGltfMesh } from "./geometry/gltf";
 
 export { OrbitCamera } from "./scene/orbit-camera";
 export type { OrbitCameraOptions } from "./scene/orbit-camera";

@@ -81,6 +81,9 @@ export class FrameRenderer {
   private simulationTime = 0;
   private pendingCounterRead = false;
   private visibleCount = 0;
+  private activeParticleCount = 0;
+  private frameCount = 0;
+  private accumulatedFrameMs = 0;
 
   constructor(
     gpu: WebGPUContext,
@@ -98,6 +101,7 @@ export class FrameRenderer {
 
     this.particleBuffers = createParticleBuffers(gpu.device, particleCount, particleSpread);
     this.particleSpread = particleSpread;
+    this.activeParticleCount = particleCount;
     this.simPass = new ParticleSimPass(gpu.device, shaderSources.particleSim, this.particleBuffers);
 
     this.visibleList = gpu.device.createBuffer({
@@ -199,6 +203,28 @@ export class FrameRenderer {
     this.lastTime = now;
     this.simulationTime += dt;
 
+    this.accumulatedFrameMs += dt * 1000;
+    this.frameCount += 1;
+    if (this.frameCount >= 60) {
+      const average = this.accumulatedFrameMs / this.frameCount;
+      this.frameCount = 0;
+      this.accumulatedFrameMs = 0;
+      if (average > 20 && this.activeParticleCount > 1000) {
+        this.activeParticleCount = Math.max(
+          1000,
+          Math.floor(this.activeParticleCount * 0.85),
+        );
+      } else if (
+        average < 14 &&
+        this.activeParticleCount < this.particleBuffers.count
+      ) {
+        this.activeParticleCount = Math.min(
+          this.particleBuffers.count,
+          Math.floor(this.activeParticleCount * 1.05),
+        );
+      }
+    }
+
     const width = Math.max(2, Math.floor(canvas.width));
     const height = Math.max(2, Math.floor(canvas.height));
     const halfWidth = Math.max(1, Math.floor(width / 2));
@@ -235,13 +261,20 @@ export class FrameRenderer {
     device.queue.writeBuffer(this.cullCameraBuffer, 0, this.camera.viewProjection);
 
     this.profiler?.beginPass(encoder, "particle-sim");
-    this.simPass.execute(encoder, this.latestIsA, dt, this.simulationTime, this.particleSpread);
+    this.simPass.execute(
+      encoder,
+      this.latestIsA,
+      dt,
+      this.simulationTime,
+      this.particleSpread,
+      this.activeParticleCount,
+    );
     this.profiler?.endPass(encoder, "particle-sim");
     this.latestIsA = !this.latestIsA;
 
     encoder.clearBuffer(this.counter, 0, COUNTER_BYTES);
     this.profiler?.beginPass(encoder, "particle-cull");
-    this.cullPass.execute(encoder, this.latestIsA);
+    this.cullPass.execute(encoder, this.latestIsA, this.activeParticleCount);
     this.finalizePass.execute(encoder);
     if (!this.pendingCounterRead) {
       encoder.copyBufferToBuffer(this.counter, 0, this.counterReadback, 0, COUNTER_BYTES);

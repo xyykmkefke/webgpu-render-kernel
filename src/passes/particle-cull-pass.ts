@@ -4,13 +4,12 @@ const WORKGROUP_SIZE = 64;
 
 /**
  * 视锥剔除 Pass：逐粒子在裁剪空间测试，可见索引写入 visibleList，
- * 计数写入 counter（atomic）。
+ * 计数写入 counter（atomic）。每次只处理前 count 个粒子，支持运行时降档。
  */
 export class ParticleCullPass {
   private readonly pipeline: GPUComputePipeline;
   private readonly bindGroupA: GPUBindGroup;
   private readonly bindGroupB: GPUBindGroup;
-  private readonly workgroupCount: number;
 
   constructor(
     device: GPUDevice,
@@ -20,8 +19,6 @@ export class ParticleCullPass {
     counter: GPUBuffer,
     camera: GPUBuffer,
   ) {
-    this.workgroupCount = Math.ceil(particles.count / WORKGROUP_SIZE);
-
     const module = device.createShaderModule({ label: "particle-cull", code: shaderSource });
 
     const bindGroupLayout = device.createBindGroupLayout({
@@ -71,11 +68,11 @@ export class ParticleCullPass {
     this.bindGroupB = createBindGroup(particles.b);
   }
 
-  execute(encoder: GPUCommandEncoder, inputIsA: boolean): void {
+  execute(encoder: GPUCommandEncoder, inputIsA: boolean, count: number): void {
     const pass = encoder.beginComputePass({ label: "particle-cull" });
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, inputIsA ? this.bindGroupA : this.bindGroupB);
-    pass.dispatchWorkgroups(this.workgroupCount);
+    pass.dispatchWorkgroups(Math.ceil(count / WORKGROUP_SIZE));
     pass.end();
   }
 }

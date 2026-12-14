@@ -6,6 +6,7 @@ struct Camera {
 
 struct Model {
   model: mat4x4f,
+  normalMatrix: mat4x4f,
 }
 
 @group(0) @binding(0) var<uniform> camera: Camera;
@@ -26,7 +27,7 @@ fn vs(
 
   var output: VertexOutput;
   output.position = camera.viewProjection * worldPosition;
-  output.normal = normalize((model.model * vec4f(normal, 0.0)).xyz);
+  output.normal = normalize((model.normalMatrix * vec4f(normal, 0.0)).xyz);
   output.worldPosition = worldPosition.xyz;
   return output;
 }

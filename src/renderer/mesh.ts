@@ -1,4 +1,14 @@
-import type { BoxGeometry } from "../geometry/box";
+/**
+ * 通用几何数据：位置 + 法线交错存储，每顶点 6 个 float。
+ * BoxGeometry 与 glTF 提取结果都满足此结构。
+ */
+export interface GeometryData {
+  vertices: Float32Array<ArrayBuffer>;
+  indices: Uint16Array<ArrayBuffer>;
+  vertexCount: number;
+  indexCount: number;
+  floatsPerVertex: number;
+}
 
 export interface GpuMesh {
   vertexBuffer: GPUBuffer;
@@ -7,16 +17,16 @@ export interface GpuMesh {
   vertexCount: number;
 }
 
-export function uploadGeometry(device: GPUDevice, geometry: BoxGeometry): GpuMesh {
+export function uploadGeometry(device: GPUDevice, geometry: GeometryData): GpuMesh {
   const vertexBuffer = device.createBuffer({
-    label: "box-vertices",
+    label: "geometry-vertices",
     size: geometry.vertices.byteLength,
     usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
   });
   device.queue.writeBuffer(vertexBuffer, 0, geometry.vertices);
 
   const indexBuffer = device.createBuffer({
-    label: "box-indices",
+    label: "geometry-indices",
     size: alignTo4(geometry.indices.byteLength),
     usage: GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST,
   });
