@@ -21,6 +21,7 @@ struct VertexOutput {
   @builtin(position) position: vec4f,
   @location(0) color: vec3f,
   @location(1) localUV: vec2f,
+  @location(2) lifeRatio: f32,
 }
 
 @vertex
@@ -55,12 +56,15 @@ fn vs(
     lifeRatio,
   );
   output.localUV = corner;
+  output.lifeRatio = lifeRatio;
   return output;
 }
 
 @fragment
 fn fs(input: VertexOutput) -> @location(0) vec4f {
   let distance = length(input.localUV);
-  let alpha = smoothstep(1.0, 0.15, distance);
+  let circle = smoothstep(1.0, 0.15, distance);
+  let fade = smoothstep(0.0, 0.2, input.lifeRatio);
+  let alpha = circle * fade;
   return vec4f(input.color * alpha, alpha);
 }

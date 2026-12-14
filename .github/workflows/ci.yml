@@ -18,5 +18,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: node scripts/check-bundle-size.mjs
       - run: npm run build:lib
       - run: node scripts/smoke-lib.mjs

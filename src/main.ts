@@ -1,6 +1,7 @@
 import { initWebGPU } from "./core/device";
 import type { WebGPUContext } from "./core/device";
 import { createBoxGeometry } from "./geometry/box";
+import { loadGltfMesh } from "./geometry/gltf";
 import { resolveParticleCount, resolveParticleSpread } from "./particles/particle-buffer";
 import { Profiler } from "./profiler/profiler";
 import { FrameRenderer } from "./renderer/frame-renderer";
@@ -39,7 +40,12 @@ function showFallback(error: unknown): void {
   document.body.appendChild(el);
 }
 
-function createDemoScene(device: GPUDevice): Scene {
+async function createDemoScene(device: GPUDevice, gltfUrl: string | null): Promise<Scene> {
+  if (gltfUrl) {
+    const mesh = await loadGltfMesh(device, gltfUrl);
+    return new Scene().add(mesh);
+  }
+
   const mesh = uploadGeometry(device, createBoxGeometry(1.0));
   const scene = new Scene();
   scene.add(mesh, new Float32Array(mat4.translation([-1.7, 0, 0])));
@@ -48,10 +54,12 @@ function createDemoScene(device: GPUDevice): Scene {
   return scene;
 }
 
-function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
-  const particleCount = resolveParticleCount(window.location.search);
-  const particleSpread = resolveParticleSpread(window.location.search);
-  const resolutionParam = new URLSearchParams(window.location.search).get("resolution");
+async function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): Promise<void> {
+  const search = window.location.search;
+  const particleCount = resolveParticleCount(search);
+  const particleSpread = resolveParticleSpread(search);
+  const gltfUrl = new URLSearchParams(search).get("gltf");
+  const resolutionParam = new URLSearchParams(search).get("resolution");
   const fixedResolution = resolutionParam
     ? resolutionParam.split("x").map((value) => Number(value))
     : null;
@@ -60,7 +68,7 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     distance: 4,
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
   });
-  const scene = createDemoScene(gpu.device);
+  const scene = await createDemoScene(gpu.device, gltfUrl);
   const profiler = new Profiler(gpu.device);
   const renderer = new FrameRenderer(
     gpu,
@@ -82,6 +90,22 @@ function startRenderLoop(canvas: HTMLCanvasElement, gpu: WebGPUContext): void {
     particleCount,
     particleSpread,
   };
+
+  if (new URLSearchParams(search).get("panel") === "1") {
+    const panel = document.createElement("div");
+    panel.style.cssText =
+      "position:fixed;right:12px;bottom:12px;padding:8px 10px;border-radius:8px;" +
+      "background:rgba(0,0,0,.55);color:#cfe3ff;font:12px/1.6 ui-monospace,monospace;" +
+      "white-space:pre;pointer-events:none;max-width:280px;";
+    panel.textContent = [
+      "P1 参数",
+      `particles: ${particleCount}`,
+      `spread: ${particleSpread}`,
+      `gltf: ${gltfUrl ?? "程序化立方体"}`,
+      `resolution: ${resolutionParam ?? "自适应窗口"}`,
+    ].join("\n");
+    document.body.appendChild(panel);
+  }
 
   if (import.meta.hot) {
     import.meta.hot.accept("./renderer/frame-renderer", (module) => {
@@ -209,7 +233,7 @@ async function main(): Promise<void> {
 
   try {
     const gpu = await initWebGPU(canvas);
-    startRenderLoop(canvas, gpu);
+    await startRenderLoop(canvas, gpu);
   } catch (error) {
     showFallback(error);
   }
