@@ -5,6 +5,7 @@ export interface ProfilerSnapshot {
   cpuMs: number;
   cpuP95: number;
   gpuMs: number;
+  gpuP95: number;
   gpuSupported: boolean;
   passes: GpuPassTiming[];
   particleVisible: number;
@@ -37,7 +38,7 @@ export class ProfilerOverlay {
     this.element.style.borderColor = NORMAL_BORDER;
 
     const gpu = snapshot.gpuSupported
-      ? `${snapshot.gpuMs.toFixed(2)} ms`
+      ? `${snapshot.gpuMs.toFixed(2)} ms (p95 ${snapshot.gpuP95.toFixed(2)})`
       : "n/a (无 timestamp-query)";
 
     const lines = [

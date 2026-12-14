@@ -39,6 +39,7 @@ export class GpuTimer {
   private readbackBuffer: GPUBuffer | null = null;
   private pending = false;
   private latestMs = 0;
+  private readonly gpuWindow: number[] = [];
   private readonly passIndices = new Map<string, number>();
   private readonly durations = new Map<string, number>();
 
@@ -121,6 +122,12 @@ export class GpuTimer {
         }
       }
       this.latestMs = total;
+      if (total > 0) {
+        this.gpuWindow.push(total);
+        if (this.gpuWindow.length > 120) {
+          this.gpuWindow.shift();
+        }
+      }
     } catch {
       // device lost 或映射中断时忽略本次采样，保留上一次有效值。
     } finally {
@@ -130,6 +137,15 @@ export class GpuTimer {
 
   get ms(): number {
     return this.latestMs;
+  }
+
+  get p95(): number {
+    if (this.gpuWindow.length === 0) {
+      return 0;
+    }
+    const sorted = [...this.gpuWindow].sort((a, b) => a - b);
+    const index = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+    return sorted[index];
   }
 
   get passes(): GpuPassTiming[] {

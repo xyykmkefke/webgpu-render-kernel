@@ -61,6 +61,7 @@ export class Profiler {
         cpuMs: this.stats.cpuMs,
         cpuP95: this.stats.cpuP95,
         gpuMs: this.timer.ms,
+        gpuP95: this.timer.p95,
         gpuSupported: this.timer.supported,
         passes: this.timer.passes,
         particleVisible: this.particleVisible,

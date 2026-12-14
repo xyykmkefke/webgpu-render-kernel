@@ -38,7 +38,7 @@ const CAMERA_BYTES = 64;
 
 /**
  * 帧渲染器：粒子 Sim → 剔除 → Finalize → G-Buffer → 描边 → 粒子叠加 → Bloom → Tonemap。
- * 粒子重生半径随 spread 缩放，保证剔除在默认相机下有实际收益。
+ * 纹理描述符与释放数组均预分配，避免每帧分配触发 GC（针对 50 万档 CPU P95 尖峰）。
  */
 export class FrameRenderer {
   private readonly gpu: WebGPUContext;
@@ -67,13 +67,20 @@ export class FrameRenderer {
   private readonly indirect: GPUBuffer;
   private readonly cullCameraBuffer: GPUBuffer;
 
+  private readonly albedoDescriptor: TransientTextureDescriptor;
+  private readonly normalDepthDescriptor: TransientTextureDescriptor;
+  private readonly litColorDescriptor: TransientTextureDescriptor;
+  private readonly bloomADescriptor: TransientTextureDescriptor;
+  private readonly bloomBDescriptor: TransientTextureDescriptor;
+  private readonly bloomCDescriptor: TransientTextureDescriptor;
+  private readonly depthDescriptor: TransientTextureDescriptor;
+  private readonly textureReleaseList: GPUTexture[] = [];
+
   private latestIsA = true;
   private lastTime = 0;
   private simulationTime = 0;
   private pendingCounterRead = false;
   private visibleCount = 0;
-
-  private readonly colorDescriptor: Omit<TransientTextureDescriptor, "width" | "height">;
 
   constructor(
     gpu: WebGPUContext,
@@ -160,9 +167,25 @@ export class FrameRenderer {
       .add(this.tonemapPass);
     this.orderedPasses = this.graph.compile();
 
-    this.colorDescriptor = {
+    const colorUsage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+    const colorDescriptor = (): TransientTextureDescriptor => ({
+      width: 1,
+      height: 1,
       format: COLOR_FORMAT,
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      usage: colorUsage,
+    });
+
+    this.albedoDescriptor = colorDescriptor();
+    this.normalDepthDescriptor = colorDescriptor();
+    this.litColorDescriptor = colorDescriptor();
+    this.bloomADescriptor = colorDescriptor();
+    this.bloomBDescriptor = colorDescriptor();
+    this.bloomCDescriptor = colorDescriptor();
+    this.depthDescriptor = {
+      width: 1,
+      height: 1,
+      format: "depth24plus",
+      usage: GPUTextureUsage.RENDER_ATTACHMENT,
     };
   }
 
@@ -183,18 +206,28 @@ export class FrameRenderer {
     const quarterWidth = Math.max(1, Math.floor(width / 4));
     const quarterHeight = Math.max(1, Math.floor(height / 4));
 
-    const albedo = this.pool.acquire({ ...this.colorDescriptor, width, height });
-    const normalDepth = this.pool.acquire({ ...this.colorDescriptor, width, height });
-    const litColor = this.pool.acquire({ ...this.colorDescriptor, width, height });
-    const bloomA = this.pool.acquire({ ...this.colorDescriptor, width: halfWidth, height: halfHeight });
-    const bloomB = this.pool.acquire({ ...this.colorDescriptor, width: quarterWidth, height: quarterHeight });
-    const bloomC = this.pool.acquire({ ...this.colorDescriptor, width: halfWidth, height: halfHeight });
-    const depth = this.pool.acquire({
-      width,
-      height,
-      format: "depth24plus",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT,
-    });
+    this.albedoDescriptor.width = width;
+    this.albedoDescriptor.height = height;
+    this.normalDepthDescriptor.width = width;
+    this.normalDepthDescriptor.height = height;
+    this.litColorDescriptor.width = width;
+    this.litColorDescriptor.height = height;
+    this.bloomADescriptor.width = halfWidth;
+    this.bloomADescriptor.height = halfHeight;
+    this.bloomBDescriptor.width = quarterWidth;
+    this.bloomBDescriptor.height = quarterHeight;
+    this.bloomCDescriptor.width = halfWidth;
+    this.bloomCDescriptor.height = halfHeight;
+    this.depthDescriptor.width = width;
+    this.depthDescriptor.height = height;
+
+    const albedo = this.pool.acquire(this.albedoDescriptor);
+    const normalDepth = this.pool.acquire(this.normalDepthDescriptor);
+    const litColor = this.pool.acquire(this.litColorDescriptor);
+    const bloomA = this.pool.acquire(this.bloomADescriptor);
+    const bloomB = this.pool.acquire(this.bloomBDescriptor);
+    const bloomC = this.pool.acquire(this.bloomCDescriptor);
+    const depth = this.pool.acquire(this.depthDescriptor);
 
     const canvasView = gpuContext.getCurrentTexture().createView();
     const encoder = device.createCommandEncoder({ label: "frame-encoder" });
@@ -282,7 +315,9 @@ export class FrameRenderer {
     this.readVisibleCount();
     this.profiler?.setParticleCounts(this.visibleCount, this.particleBuffers.count);
 
-    for (const texture of [albedo, normalDepth, litColor, bloomA, bloomB, bloomC, depth]) {
+    this.textureReleaseList.length = 0;
+    this.textureReleaseList.push(albedo, normalDepth, litColor, bloomA, bloomB, bloomC, depth);
+    for (const texture of this.textureReleaseList) {
       this.pool.release(texture);
     }
     const leaked = this.pool.endFrame();
