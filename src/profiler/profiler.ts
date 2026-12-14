@@ -60,6 +60,7 @@ export class Profiler {
         fps: this.stats.fps,
         cpuMs: this.stats.cpuMs,
         cpuP95: this.stats.cpuP95,
+        cpuMax: this.stats.cpuMax,
         gpuMs: this.timer.ms,
         gpuP95: this.timer.p95,
         gpuSupported: this.timer.supported,

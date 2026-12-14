@@ -4,6 +4,7 @@ export interface ProfilerSnapshot {
   fps: number;
   cpuMs: number;
   cpuP95: number;
+  cpuMax: number;
   gpuMs: number;
   gpuP95: number;
   gpuSupported: boolean;
@@ -45,6 +46,7 @@ export class ProfilerOverlay {
       `FPS  ${snapshot.fps.toFixed(1)}`,
       `CPU  ${snapshot.cpuMs.toFixed(2)} ms`,
       `P95  ${snapshot.cpuP95.toFixed(2)} ms`,
+      `MAX  ${snapshot.cpuMax.toFixed(2)} ms`,
       `GPU  ${gpu}`,
     ];
 
