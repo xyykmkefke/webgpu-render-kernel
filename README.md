@@ -23,6 +23,8 @@
 | `?particles=100000` | 粒子数（默认 12000，上限 50 万） |
 | `?spread=6` | 粒子分布半径（默认 2.2） |
 | `?resolution=1920x1080` | 固定渲染分辨率并保持 16:9 等比显示 |
+| `?gltf=<url>` | 加载 glTF 模型替换默认立方体场景（内置素材 `assets/cube.gltf`） |
+| `?panel=1` | 右下角显示参数面板 |
 
 实测数据见 [`docs/performance.md`](docs/performance.md)。
 
@@ -75,7 +77,7 @@ P3 通过本地依赖引用本内核：
 │   ├── core/            # WebGPU device / queue 初始化
 │   ├── graph/           # RenderGraph：Pass 依赖拓扑排序
 │   ├── resource/        # 瞬态纹理池 / Uniform 环形缓冲
-│   ├── geometry/        # 程序化几何
+│   ├── geometry/        # 程序化几何 / glTF 加载
 │   ├── scene/           # 轨道相机
 │   ├── renderer/        # 帧编排 / 网格上传
 │   ├── passes/          # G-Buffer / 描边 / Bloom / Tonemap / 粒子
@@ -88,8 +90,11 @@ P3 通过本地依赖引用本内核：
 │   ├── performance.md       # 性能实测数据
 │   ├── development-flow.md  # 开发流程（六关 + 终审）
 │   ├── library-usage.md     # npm 包使用说明
+│   ├── api.md               # 公共 API 参考
+│   ├── browser-support.md   # 浏览器支持与验证状态
 │   └── reference/           # 参考分析与取舍
-├── assets/              # 测试用 glTF 模型 / 环境贴图等
+├── assets/              # 内置 glTF 素材（cube.gltf）
+├── scripts/             # glTF 生成 / bundle 体积 / lib 冒烟
 ├── package.json
 ├── tsconfig.json
 ├── vite.config.ts

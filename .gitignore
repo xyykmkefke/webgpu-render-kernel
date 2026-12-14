@@ -35,3 +35,5 @@ assets/*
 *.bin
 *.hdr
 *.ktx2
+# 内置示例素材（小文件，允许入库以支持 clone-and-run）
+!assets/cube.gltf
