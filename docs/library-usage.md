@@ -41,21 +41,36 @@ import {
   Profiler,
 } from "webgpu-render-kernel";
 
-const canvas = document.querySelector<HTMLCanvasElement>("#app")!;
-const gpu = await initWebGPU(canvas);
+async function main(): Promise<void> {
+  const canvas = document.querySelector<HTMLCanvasElement>("#app");
+  if (!canvas) {
+    throw new Error("未找到 #app canvas");
+  }
 
-const camera = new OrbitCamera({ distance: 4, aspect: canvas.width / canvas.height });
-const mesh = uploadGeometry(gpu.device, createBoxGeometry(1.4));
-const profiler = new Profiler(gpu.device);
-const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
+  const gpu = await initWebGPU(canvas);
+  const camera = new OrbitCamera({
+    distance: 4,
+    aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
+  });
+  const mesh = uploadGeometry(gpu.device, createBoxGeometry(1.4));
+  const profiler = new Profiler(gpu.device);
+  const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
 
-function frame(): void {
-  camera.update();
-  renderer.render();
+  const frame = (now: number): void => {
+    camera.update();
+    renderer.render();
+    profiler.tick(now);
+    requestAnimationFrame(frame);
+  };
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+void main();
 ```
+
+> **不要使用顶层 `await`**：Vite 默认构建 target 不支持 Top-level await，会报
+> `Top-level await is not available in the configured target environment`。
+> 用 `async main()` 包裹，或在 `vite.config.ts` 设 `build.target: "es2022"`。
 
 ## 可调项
 
@@ -64,7 +79,21 @@ requestAnimationFrame(frame);
 - 资源：`TransientTexturePool`、`UniformRingAllocator` / `UniformRingBuffer`。
 - 渲染图：`RenderGraph`、`RenderPassNode`。
 
+## 可运行示例
+
+`examples/consumer/` 是真实消费工程：
+
+```bash
+cd examples/consumer
+npm install
+npm run build
+npm run dev
+```
+
+它通过 `"webgpu-render-kernel": "file:../.."` 引用本包，渲染与主 Demo 一致。
+
 ## 注意
 
 - 仅支持 WebGPU 浏览器（Chrome / Edge 113+）。
 - `initWebGPU` 失败时会抛错，调用方需自行展示降级提示。
+- GPU 逐 Pass 计时需要浏览器启用 `timestamp-query`（Edge/Chrome 开发者 flag）。
