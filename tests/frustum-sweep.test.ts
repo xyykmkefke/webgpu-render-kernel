@@ -56,7 +56,7 @@ describe("spread 剔除率扫描（CPU 黄金标准）", () => {
   it("记录不同分布半径下的可见率", () => {
     for (const spread of [2.2, 6, 10, 15]) {
       const ratio = visibleRatio(spread);
-      // eslint-disable-next-line no-console
+       
       console.log(`spread=${spread}: visible ${(ratio * 100).toFixed(1)}%`);
     }
   });

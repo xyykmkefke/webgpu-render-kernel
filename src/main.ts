@@ -233,6 +233,10 @@ async function main(): Promise<void> {
 
   try {
     const gpu = await initWebGPU(canvas);
+    // GPU 设备丢失（驱动重置/切换）→ 明确提示，避免渲染静默卡死。
+    gpu.device.lost.then((info) => {
+      showFallback(new Error(`GPU 设备丢失（${info.reason}），请刷新页面`));
+    });
     await startRenderLoop(canvas, gpu);
   } catch (error) {
     showFallback(error);

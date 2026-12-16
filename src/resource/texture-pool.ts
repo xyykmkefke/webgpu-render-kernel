@@ -38,16 +38,23 @@ function textureKey(desc: TransientTextureDescriptor): string {
   ].join("x");
 }
 
+export interface TexturePoolOptions {
+  /** 每个描述符 key 的空闲纹理缓存上限，超出则销毁最旧（防 resize 后显存单调增长）。默认 4。 */
+  maxFreePerKey?: number;
+}
+
 export class TransientTexturePool {
   private readonly device: GPUDevice;
   private readonly free = new Map<string, GPUTexture[]>();
   private readonly keyOf = new Map<GPUTexture, string>();
   private readonly refCount = new Map<GPUTexture, number>();
+  private readonly maxFreePerKey: number;
   private createdCount = 0;
   private reusedCount = 0;
 
-  constructor(device: GPUDevice) {
+  constructor(device: GPUDevice, options: TexturePoolOptions = {}) {
     this.device = device;
+    this.maxFreePerKey = Math.max(0, options.maxFreePerKey ?? 4);
   }
 
   acquire(desc: TransientTextureDescriptor): GPUTexture {
@@ -119,6 +126,11 @@ export class TransientTexturePool {
     }
     const bucket = this.free.get(key) ?? [];
     bucket.push(texture);
+    // 超出每个 key 的缓存上限则销毁最旧，避免 resize / 换描述符后显存单调增长。
+    while (bucket.length > this.maxFreePerKey) {
+      const oldest = bucket.shift();
+      oldest?.destroy();
+    }
     this.free.set(key, bucket);
   }
 

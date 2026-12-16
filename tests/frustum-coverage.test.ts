@@ -39,7 +39,7 @@ describe("CPU 视锥剔除黄金标准", () => {
     const visible = visibleCount(planes, data);
     const ratio = visible / 50000;
 
-    // eslint-disable-next-line no-console
+     
     console.log(`CPU visible ${visible} / 50000 (${(ratio * 100).toFixed(1)}%)`);
 
     expect(visible).toBeLessThan(50000);

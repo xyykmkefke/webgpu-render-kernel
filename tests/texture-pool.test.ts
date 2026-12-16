@@ -73,4 +73,22 @@ describe("TransientTexturePool", () => {
 
     expect(() => pool.release(stray)).toThrow("从未 acquire");
   });
+
+  it("空闲超过每 key 上限时销毁最旧纹理", () => {
+    const destroyed: GPUTexture[] = [];
+    const device = {
+      createTexture: (descriptor: GPUTextureDescriptor) => {
+        const tex = { descriptor, destroy: () => destroyed.push(tex) } as unknown as GPUTexture;
+        return tex;
+      },
+    } as unknown as GPUDevice;
+    const pool = new TransientTexturePool(device, { maxFreePerKey: 2 });
+
+    const textures = [0, 1, 2].map(() => pool.acquire(base));
+    textures.forEach((t) => pool.release(t));
+
+    expect(pool.stats.free).toBe(2);
+    expect(destroyed).toHaveLength(1);
+    expect(destroyed[0]).toBe(textures[0]);
+  });
 });
