@@ -67,4 +67,36 @@ describe("extractGltfPrimitive", () => {
 
     expect(() => extractGltfPrimitive(broken as never, buffer)).toThrow("mesh");
   });
+
+  it("支持 uint32 索引且不截断", () => {
+    const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const normals = new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+    const indices = new Uint32Array([0, 1, 2]);
+
+    const buffer = new Uint8Array(72 + 12);
+    buffer.set(new Uint8Array(positions.buffer), 0);
+    buffer.set(new Uint8Array(normals.buffer), 36);
+    buffer.set(new Uint8Array(indices.buffer), 72);
+
+    const gltf: Record<string, unknown> = {
+      buffers: [{ uri: "data:application/octet-stream;base64,", byteLength: 84 }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: 36 },
+        { buffer: 0, byteOffset: 36, byteLength: 36 },
+        { buffer: 0, byteOffset: 72, byteLength: 12 },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 3, type: "VEC3" },
+        { bufferView: 1, componentType: 5126, count: 3, type: "VEC3" },
+        { bufferView: 2, componentType: 5125, count: 3, type: "SCALAR" },
+      ],
+      meshes: [
+        { primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] },
+      ],
+    };
+
+    const geometry = extractGltfPrimitive(gltf as never, buffer);
+    expect(geometry.indices).toBeInstanceOf(Uint32Array);
+    expect(Array.from(geometry.indices)).toEqual([0, 1, 2]);
+  });
 });

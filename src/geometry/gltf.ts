@@ -58,7 +58,11 @@ function readFloat3(gltf: GltfJson, buffer: Uint8Array, accessorIndex: number): 
   return result;
 }
 
-function readIndices(gltf: GltfJson, buffer: Uint8Array, accessorIndex: number): Uint16Array<ArrayBuffer> {
+function readIndices(
+  gltf: GltfJson,
+  buffer: Uint8Array,
+  accessorIndex: number,
+): Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> {
   const accessor = gltf.accessors?.[accessorIndex];
   const view = accessor ? gltf.bufferViews?.[accessor.bufferView] : undefined;
   if (!accessor || !view) {
@@ -67,18 +71,35 @@ function readIndices(gltf: GltfJson, buffer: Uint8Array, accessorIndex: number):
 
   const base = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
   const dataView = new DataView(buffer.buffer, buffer.byteOffset);
-  const result = new Uint16Array(accessor.count);
 
-  for (let index = 0; index < accessor.count; index += 1) {
-    if (accessor.componentType === COMPONENT_USHORT) {
+  if (accessor.componentType === COMPONENT_USHORT) {
+    const result = new Uint16Array(accessor.count);
+    for (let index = 0; index < accessor.count; index += 1) {
       result[index] = dataView.getUint16(base + index * 2, true);
-    } else if (accessor.componentType === COMPONENT_UINT) {
-      result[index] = dataView.getUint32(base + index * 4, true);
-    } else {
-      throw new Error("仅支持 uint16 / uint32 索引");
     }
+    return result;
   }
+  if (accessor.componentType === COMPONENT_UINT) {
+    const result = new Uint32Array(accessor.count);
+    for (let index = 0; index < accessor.count; index += 1) {
+      result[index] = dataView.getUint32(base + index * 4, true);
+    }
+    return result;
+  }
+  throw new Error("仅支持 uint16 / uint32 索引");
+}
 
+/**
+ * 无索引时生成 0..count-1 的顺序索引。
+ * 顶点数 > 65536 时用 uint32，避免 Uint16Array 回绕截断。
+ */
+function sequentialIndices(
+  count: number,
+): Uint16Array<ArrayBuffer> | Uint32Array<ArrayBuffer> {
+  const result = count > 65536 ? new Uint32Array(count) : new Uint16Array(count);
+  for (let index = 0; index < count; index += 1) {
+    result[index] = index;
+  }
   return result;
 }
 
@@ -117,7 +138,7 @@ export function extractGltfPrimitive(gltf: GltfJson, buffer: Uint8Array): Geomet
   const indices =
     primitive.indices !== undefined
       ? readIndices(gltf, buffer, primitive.indices)
-      : new Uint16Array(vertexCount).map((_, index) => index);
+      : sequentialIndices(vertexCount);
 
   return {
     vertices,

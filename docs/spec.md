@@ -48,3 +48,10 @@
 - software-mansion/TypeGPU、Orillusion、Three.js vs Babylon.js vs PlayCanvas 2026 对比
 
 > 完整链接见根目录 `interest_projects_handbook.md` 第一章。
+## 7. 实现状态与已落地差异（v0.1.0）
+
+**已实现**：Render Graph 依赖拓扑排序 + 环检测、瞬态纹理池、Uniform 环形缓冲、Compute 粒子（sim/cull/finalize）、GPU 视锥剔除 + indirect 合并、G-Buffer(Albedo / Normal+Depth) → 法线描边 → 双 Kawase Bloom → ACES 色调映射、Timestamp Query 逐 Pass 计时、WGSL HMR、glTF 最小子集（position / normal / indices，支持 uint16 / uint32）、npm 包封装。
+
+**与上文愿景的差异（当前为简化实现）**：粒子流场为 `sin` 近似而非 Curl Noise；描边为纯法线 8 邻域差而非「法线+深度 Sobel」；色调映射仅 ACES（未接 AgX）；未使用 RenderBundle（静态绘制仍走普通 draw）；默认/高档粒子为 1.2 万 / 50 万（非「百万级」默认）；未做 GPU 端包围盒层级剔除（仅视锥）。
+
+**已知限制**：无 device lost 自动恢复；纹理池无上限淘汰；compute 三连当前手写录制、未纳入 RenderGraph 声明（依赖顺序靠代码约定）。

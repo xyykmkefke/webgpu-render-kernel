@@ -36,6 +36,7 @@ import {
   initWebGPU,
   FrameRenderer,
   OrbitCamera,
+  Scene,
   createBoxGeometry,
   uploadGeometry,
   Profiler,
@@ -53,8 +54,9 @@ async function main(): Promise<void> {
     aspect: Math.max(1, canvas.clientWidth) / Math.max(1, canvas.clientHeight),
   });
   const mesh = uploadGeometry(gpu.device, createBoxGeometry(1.4));
+  const scene = new Scene().add(mesh);
   const profiler = new Profiler(gpu.device);
-  const renderer = new FrameRenderer(gpu, camera, mesh, profiler);
+  const renderer = new FrameRenderer(gpu, camera, scene, profiler);
 
   const frame = (now: number): void => {
     camera.update();

@@ -115,6 +115,7 @@ export class GBufferPass implements RenderPassNode {
       });
       device.queue.writeBuffer(modelBuffer, 0, instance.model);
 
+
       const normalMatrix = new Float32Array(mat4.transpose(mat4.inverse(instance.model)));
       const modelData = new Float32Array(32);
       modelData.set(instance.model, 0);
@@ -178,7 +179,7 @@ export class GBufferPass implements RenderPassNode {
     for (const draw of this.draws) {
       pass.setBindGroup(1, draw.bindGroup);
       pass.setVertexBuffer(0, draw.mesh.vertexBuffer);
-      pass.setIndexBuffer(draw.mesh.indexBuffer, "uint16");
+      pass.setIndexBuffer(draw.mesh.indexBuffer, draw.mesh.indexFormat);
       pass.drawIndexed(draw.mesh.indexCount);
     }
 

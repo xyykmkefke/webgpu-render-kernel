@@ -17,7 +17,8 @@ const CAMERA_FLOATS = 24;
  */
 export class ParticleRenderPass implements RenderPassNode {
   readonly name = "particles";
-  readonly reads = [] as const;
+  // 以 load 读取 litColor 并复用 G-Buffer 深度做遮挡测试，故真实依赖二者。
+  readonly reads = ["litColor", "depth"] as const;
   readonly writes = ["litColor"] as const;
 
   private readonly device: GPUDevice;
